@@ -1,5 +1,8 @@
 from time import ticks_us, ticks_ms, ticks_diff
 import math
+import libs.sdcard as sdcard
+from machine import Pin, SPI  # type: ignore
+import uos
 
 
 def angle_short(u: float, v: float, w: float) -> float:
@@ -36,3 +39,80 @@ def fuction_time_ms(func):
         print(f"{func.__name__} time: {f_time} ms")
         return result
     return wrapper
+
+# SD ----------------------------------------------------------------------
+sd_spi = SPI(1,
+             baudrate=1000000,
+             polarity=0,
+             phase=0,
+             bits=8,
+             firstbit=SPI.MSB,
+             sck=Pin(10),
+             mosi=Pin(11),
+             miso=Pin(12))
+sd = None
+
+
+def check_mount_sd():
+    global sd, sd_spi
+    try:
+        # Try accessing the "/sd" directory to check if the SD card is already mounted
+        uos.listdir('/sd')
+        print("SD card is mounted.")
+
+        try:
+            # Try accessing the "/sd/data" directory to check if it exists
+            uos.listdir('/sd/data')
+            print("Folder '/sd/data' already exists.")
+            return True  # Both SD card is mounted and folder exists
+
+        except OSError:
+            # If an exception occurs, the folder doesn't exist, so we create it
+            uos.mkdir('/sd/data')
+            print("Folder '/sd/data' has been created.")
+            return True  # SD card is mounted, but folder didn't exist and has been created
+
+    except OSError:
+        # If an exception occurs, the SD card is not mounted, so we mount it
+        try:
+            sd = sdcard.SDCard(sd_spi, Pin(13, Pin.OUT))
+            uos.mount(sd, '/sd', readonly=False)
+            print("SD card has been mounted.")
+        except:
+            # Error mounting SDcard
+            print("Error mounting SDcard.")
+            return False
+        # Check if the '/sd/data' folder exists and create it if it doesn't
+        try:
+            uos.listdir('/sd/data')
+            print("Folder '/sd/data' already exists.")
+            return True  # SD card is now mounted and folder exists
+
+        except OSError:
+            uos.mkdir('/sd/data')
+            print("Folder '/sd/data' has been created.")
+            return True  # SD card is now mounted, but folder didn't exist and has been created
+
+
+def save_data(data, path: str):
+    try:
+        with open(path, 'a') as f:
+            f.write(data  + "\n")
+    except Exception as e:
+        print("ERROR: saving data!", e)
+
+def get_file_name(new_file: bool = True) -> str:
+    try:
+        files_number = len(uos.listdir("/sd/data"))
+    except:
+        files_number = 0
+       
+    files_number = max(files_number, 0)
+    return make_file_name(files_number)
+
+def make_file_name(number: int) -> str:
+    file_name = str(number)
+    while len(file_name) < 3:
+        file_name = "0" + file_name
+
+    return f"sd/data/HT-data-{file_name}.txt"

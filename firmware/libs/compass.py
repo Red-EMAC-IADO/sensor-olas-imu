@@ -73,8 +73,8 @@ class QMC5883L:
     def heading(x, y, z, md, magdec) -> float:
         
         # Board Orientation: Sensor Foward, Y axis UP   
-        #heading = math.atan2(x/md, -z/md) + magdec * (math.pi/180)
-        heading = math.atan2(-x/md, z/md) + magdec * (math.pi/180)
+        heading = math.atan2(x/md, -z/md) + magdec * (math.pi/180)
+        #heading = math.atan2(-x/md, z/md) + magdec * (math.pi/180)
 
         # -pi to pi -> 0 to 360 Corretion
         if heading < 0:
@@ -108,7 +108,7 @@ class Compass():
       
         # Outputs
         self.heading_pin = PWM(Pin(0), freq=50000, duty_u16=0)    
-        self.wind_dir_pin = PWM(Pin(1), freq=50000, duty_u16=0)  
+        self.wind_dir_pin = PWM(Pin(1), freq=50000, duty_u16=0)
         #####
 
     def sample(self, compass_values: tuple, wind_dir: float, verbose_values: bool) -> tuple:

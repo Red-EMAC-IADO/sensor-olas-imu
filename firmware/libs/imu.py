@@ -11,12 +11,12 @@ class IMU:
     FC = 0.02
 
     def __init__(self) -> None:
-        # Enable watchdog 
-        #self.watchdog = WDT(timeout=8000)   
-        
+        # REMOVE COMMENT BEFORE GO TO PRODUCTION  
+        #self.watchdog = WDT(timeout=8000)
+
         # AcelerometerGyroscope
         i2c_accelerometer_gyro = I2C(1, sda=Pin(14), scl=Pin(15), freq=100000)
-        self.accelerometer_gyro = AccelerometerGyro(i2c_accelerometer_gyro)
+        self.accelerometer_gyro = AccelerometerGyro(i2c_accelerometer_gyro, Use_SERIALOUT=True, Sim_Mode = False)
 
         # Compass
         i2c_compass = I2C(0, sda=Pin(16), scl=Pin(17), freq=100000)
@@ -27,7 +27,7 @@ class IMU:
 
         # Outputs # 5 seconds to 3.3 V
         # Hartbeat, all outputs full scale for 5 sec
-        self.led = Pin(25, Pin.OUT, value=1)
+        self.led = Pin('LED', Pin.OUT, value=1)        
         self.compass.heading_pin.duty_u16(65535)
         self.compass.wind_dir_pin.duty_u16(65535)
         self.accelerometer_gyro.wave_dir_out.duty_u16(65535) 
@@ -40,7 +40,7 @@ class IMU:
         sleep(5)
         
         # Back to 0V
-        self.led = Pin(25, Pin.OUT, value=0)
+        self.led.value(0)
         self.compass.heading_pin.duty_u16(0)
         self.compass.wind_dir_pin.duty_u16(0)
         self.accelerometer_gyro.wave_dir_out.duty_u16(0)        
@@ -68,7 +68,7 @@ class IMU:
         try: 
             self.watchdog.feed()
         except:
-            pass()  
+            pass 
         
         # Hardbeat indicator
         self.led.on()

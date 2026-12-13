@@ -1,8 +1,18 @@
 import machine  # type: ignore
 from micropython import const  # type: ignore
-from machine import I2C, Pin, PWM   # type: ignore
+from machine import I2C, Pin, PWM, UART  # type: ignore
 from time import ticks_ms, ticks_diff
 import math
+from libs.utitlities import *
+
+#
+def create_serial_uart(time_out=25, baud=9600, tx_pin=8, rx_pin=9) -> UART:
+    return UART(1,
+                baudrate=baud,
+                timeout=time_out,  # type:ignore
+                tx=Pin(tx_pin),
+                rx=Pin(rx_pin))
+                                    
 
 #
 def wave_dir_heading_correction(wd: float, hd: float) -> float:
@@ -210,19 +220,27 @@ class AccelerometerGyro():
     # 50 segundos 3.3V (sal max 3.3V)
     SECONDS_TO_BIN = 1310.7 #1985.9
 
-    def __init__(self, i2c: I2C) -> None:
+    def __init__(self, i2c: I2C, Use_SERIALOUT = False, Sim_Mode = False) -> None:
         # Acelerometer
         address_accelerometer = i2c.scan()[0]
         self.accelerometer = MPU6050(i2c, address_accelerometer)
         self.accelerometer.write_accel_range(0)
         self.accelerometer.write_gyro_range(0)
         self.accelerometer.wake()
-        self.ax_off, self.ay_off, self.az_off = [0,0,0.0]
+        self.ax_off, self.ay_off, self.az_off = [-0.05, 0.02, 0.05]
 
         # Outputs
         self.wave_dir_out = PWM(Pin(2), freq=50000, duty_u16=0)
         self.wave_h = PWM(Pin(3), freq=50000, duty_u16=0)
         self.wave_t = PWM(Pin(4), freq=50000, duty_u16=0)
+            
+        #
+        if Use_SERIALOUT:
+            self.uart_1 = create_serial_uart()
+            self.uart_1.write("EMAC IMU Sensor Ready. \n")
+            print(self.uart_1)
+        else:
+            self.uart_1 = None
 
         # Accelerometer Values
         self.lastmillis = ticks_ms()
@@ -276,14 +294,18 @@ class AccelerometerGyro():
         self.wheight = 0
         self.wperiod = 0
 
+        self.simulate_mode = Sim_Mode
         self.debug_accelerometer = False
         self.debug_count = 0
 
         self.ax, self.ay, self.az, self.am, self._as = 0, 0, 0, 0, 0
 
-        ########
-        #calc_mode( [ 8,0,0,15,0,0,7,8,8,8,8,0,0,15,0,0,15,8,8,0,8,9,9,4 ] )
-
+        # SD Card Check
+        self.has_sd_card = check_mount_sd()
+        if self.has_sd_card:
+            # create a new file
+            self.fnamedata = get_file_name()
+            print("New Filename: ", self.fnamedata)
 
     ####
     def sample(self, values, heading):
@@ -296,14 +318,12 @@ class AccelerometerGyro():
         self.az = -self.az
         self.ai = self.am if self.ay >= 0 else -self.am
 
-        # ---------- Debug - Test ---------
-        """
-        P = 10  # Period seg
-        T = ticks_ms()/1000  # Sec from boot
-        A = 0.125   # Amplitude in g (1.05 at T 2s = 2 m Amplitude)
-        self.ai = self.ai + A*math.sin(6.283*T*(1/P))
-        
-        """
+        # ---------- Debug - Test - Simulate Mode ---------
+        if self.simulate_mode:
+            P = 10  # Period seg
+            T = ticks_ms()/1000  # Sec from boot
+            A = 0.125   # Amplitude in g (1.05 at T 2s = 2 m Amplitude)
+            self.ai = self.ai + A*math.sin(6.283*T*(1/P))
         # ----------------------------------
 
         # Moving Average
@@ -401,14 +421,27 @@ class AccelerometerGyro():
 
             # Zero Down Cross (1.20= Ht, 20% compensation for buoy hydrodynamics inefficient)
             if self.zero_down_cross(1.20):
-                # To terminal
-                print("$HT\t",
-                      self.nw,
-                      self.lastmillis / 1000,
-                      self.wheight, self.wperiod,
-                      self.wave_dir_instantaneous, 
-                      math.trunc(self.wave_dir_instantaneous / 22.5),
-                      sep="\t")
+                #  Instantaneous data Wave
+                HTsts = "\t".join(["{:.0f}".format(self.lastmillis / 1000),
+                                   str(self.nw),                           
+                                   "{:.2f}".format(self.wheight),
+                                   "{:.2f}".format(self.wperiod / 1000),
+                                   "{:.0f}".format(self.wave_dir_instantaneous)                                   
+                                   ])    
+                
+                # To terminal             
+                print("$HT", HTsts)
+                
+                # To Serial UART
+                if self.uart_1 is not None:
+                    self.uart_1.write('$HT\t')
+                    self.uart_1.write(HTsts)
+                    self.uart_1.write('\n')
+                
+                # To SD card
+                if self.has_sd_card:                    
+                    save_data(data = HTsts , path = self.fnamedata)
+
 
         # Write Data each PERIODS[WP]
         self.wp0 = (ticks_diff(self.lastmillis, self.lastwrite)/1000)
@@ -519,8 +552,28 @@ class AccelerometerGyro():
         # temp0 = ( ( (float) accelgyro.getTemperature() + 12412.0 ) / 340.0 ) - TPOFF
 
         # Write Digital Values
-        print("$WSTS\t", ticks_ms()/1000, h13sh, t13sh,
-              wd13, h10sh, t10sh, wd10, hmax, tmax, wdmode, sep="\t")
+        WSTS = "\t".join(["{:.0f}".format(ticks_ms()/ 1000),
+                          "{:.2f}".format(h13sh),
+                          "{:.2f}".format(t13sh),
+                          "{:.2f}".format(wd13),
+                          "{:.2f}".format(h10sh),
+                          "{:.2f}".format(t10sh),
+                          "{:.2f}".format(wd10),
+                          "{:.2f}".format(hmax),
+                          "{:.2f}".format(tmax),                          
+                          "{:.0f}".format(wdmode),
+                          "{:.2f}".format(self.heading),                          
+                          "{:.2f}".format(wave_dir_heading_correction(wdmode,self.heading))                           
+                          ])
+        
+        # To Terminal 
+        print("$WSTS\t", WSTS)            
+        
+        # Write To UART
+        if self.uart_1 is not None:
+            self.uart_1.write('$WSTS\t')
+            self.uart_1.write(WSTS)
+            self.uart_1.write('\n')
 
         # Write output;  # 0 = AVG with STD;  1 = AVG of 1/3; 2 = AVG of 1/10
         if self.TYPE_AN_OUT == 0:
