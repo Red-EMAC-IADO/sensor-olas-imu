@@ -100,7 +100,10 @@ class Compass():
     # FC = const(0.05)
     FC = const(0.01)
 
-    def __init__(self, i2c: I2C) -> None:
+    def __init__(self, i2c: I2C, cfg=None) -> None:
+        # 1.6: coeficiente del filtro desde config.py (COMPASS_FC)
+        if cfg is not None:
+            self.FC = cfg.COMPASS_FC
 
         # Compass
         address_compass = i2c.scan()[0]
@@ -147,6 +150,10 @@ class Compass():
 
         return cwd, degrees
 
+    def reinit(self, i2c):
+        """1.6: vuelve a configurar el QMC5883L después de recuperar el bus."""
+        self.compass = QMC5883L(i2c, self.compass.address)
+
     def get_compass(self):
         x, y, z = self.compass.read()
         
@@ -161,8 +168,14 @@ class Compass():
 
     def change_debug(self) -> None:
         self.debug_compass = not self.debug_compass
+        if self.debug_compass:
+            print("# DC activado. Cada 0,2 s, dos líneas:")
+            print("#   Secs: tiempo [s] | mx  my  mz: compás filtrado (calibrado) | Heading: rumbo de salida [°]")
+            print("#   WindDir: veleta [°] | CorrectedWindDir: viento corregido por rumbo [°]")
+        else:
+            print("# DC desactivado")
 
-    def calibration(self) -> None:
+    def calibration(self, feed=None) -> None:
         mxmg = [-9999, -9999, -9999]
         mimg = [9999, 9999, 9999]
 
@@ -173,6 +186,8 @@ class Compass():
         self.compass_scale = [1.0, 1.0, 1.0]
         #while ticks_diff(ticks_ms(), start_time) < 30000:
         while ticks_diff(ticks_ms(), start_time) < 30000:
+            if feed is not None:
+                feed()          # watchdog (si está activo)
             x, y, z, _ = self.get_compass()
             mxmg[0] = max(x, mxmg[0])
             mimg[0] = min(x, mimg[0])

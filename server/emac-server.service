@@ -1,0 +1,21 @@
+# Servicio systemd para que el receptor arranque solo con la máquina.
+# Instalación (ver README_server.md):
+#   1. Ajustar User y las dos rutas de abajo.
+#   2. sudo cp emac-server.service /etc/systemd/system/
+#   3. sudo systemctl daemon-reload
+#   4. sudo systemctl enable --now emac-server
+[Unit]
+Description=EMAC IMU - receptor de tramas por Wi-Fi
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=USUARIO
+WorkingDirectory=/RUTA/A/server
+ExecStart=/usr/bin/python3 /RUTA/A/server/emac_server.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

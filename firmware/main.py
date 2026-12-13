@@ -1,13 +1,18 @@
-# RB PICO 1 (No Pico W)
-# EMAC IMU 1.5 (beta IA) - Diciembre 2026
+# Raspberry Pi Pico / Pico W / Pico 2 W (el Wi-Fi solo funciona en las W)
+# EMAC IMU 1.6 (beta IA) - Diciembre 2026
 # Board Orientation:  Magnetic Sensor Foward, Y axis UP
 #
 # Comandos por consola (USB):
 #   CC  calibración del compás (30 s girando el sensor)
 #   DA  debug acelerómetro ($RAW, ahora incluye Arriba/Norte/Este)
 #   DC  debug compás
-#   DO  debug orientación ($ORI: rumbo, cabeceo, rolido, inclinación, aUp, aN, aE)
-#   BT  benchmark: tiempo de cada muestreo (debe quedar bien por debajo de 20000 us)
+#   DO  debug orientación ($ORI: rumbo AHRS, rumbo de salida, cabeceo, rolido,
+#       inclinación, aUp, aN, aE, glitches)
+#   BT  benchmark: tiempo de cada muestreo y glitches descartados
+#   Cada comando de depuración imprime un encabezado con las columnas al activarse.
+#   CF  muestra la configuración en uso (config.py) y el estado del Wi-Fi
+#
+# Toda la configuración está en config.py: no hace falta tocar este código.
 
 import sys
 import select
@@ -40,6 +45,8 @@ def main() -> None:
                     imu.change_orientation_debug()
                 elif cmd == 'BT':
                     imu.change_bench()
+                elif cmd == 'CF':
+                    imu.show_config()
             else:
                 line += ch
         sleep_ms(5)

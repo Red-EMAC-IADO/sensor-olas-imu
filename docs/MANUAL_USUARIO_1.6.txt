@@ -1,0 +1,577 @@
+===============================================================================
+  IMU-3070-DA  -  SENSOR INERCIAL DE OLEAJE Y COMPÁS (Red EMAC, IADO)
+  MANUAL DE USUARIO  -  FIRMWARE 1.6 (beta IA)  -  Diciembre 2026
+===============================================================================
+
+Este manual explica cómo instalar el firmware, montar el sensor en la boya,
+ponerlo en marcha, calibrar el compás, leer los datos y cambiar la
+configuración básica. El detalle técnico de los métodos está en README_1.6.md.
+La hoja de datos del hardware (conexionado, dimensiones) es el manual
+IMU-3070-DA_Manual.pdf (carpeta datasheet).
+
+ESTADO: versión beta. Probada en simulación y en banco (placa quieta). Falta
+validarla en campo. Antes de instalar, hacer la verificación de la sección 8.
+
+
+CONTENIDO
+---------
+  1. Qué mide
+  2. Archivos
+  3. Instalación del firmware en la Pico
+  4. Conexionado
+  5. Montaje en la boya
+  6. Puesta en marcha
+  7. Calibración del compás
+  8. Verificación en banco (antes de ir al agua)
+  9. Comandos de consola
+ 10. Pantallas de depuración: qué es cada columna
+ 11. Datos que entrega: tramas, salidas analógicas y tarjeta SD
+ 12. Configuración básica (config.py): qué tocar y qué no
+ 13. Wi-Fi y servidor de datos
+ 14. Problemas frecuentes
+ 15. Lista rápida de instalación
+
+
+-------------------------------------------------------------------------------
+1. QUÉ MIDE
+-------------------------------------------------------------------------------
+Con un acelerómetro/giróscopo (MPU6050) y un compás (QMC5883L), muestreados
+50 veces por segundo, el sensor calcula:
+
+  - Cada ola: altura, período y dirección (trama $HT).
+  - Cada 10 minutos (configurable):
+      * Altura y período por cruce por cero: H1/3, T1/3, H1/10, T1/10, Hmax,
+        Tmax (igual que la versión 1.4).
+      * Altura y períodos espectrales: Hm0, Tp, Tm01, Tm02, Te.
+      * Dirección de las olas: Dp (pico), Dm (media) y dispersión.
+  - Continuamente: rumbo de la boya y dirección del viento corregida con ese
+    rumbo (si hay veleta conectada).
+
+Todas las direcciones son DE DÓNDE VIENEN (olas y viento), en grados de 0 a
+360, en sentido horario desde el norte. Con MAGDEC = 0 el norte es el
+magnético; con la declinación cargada es el geográfico (sección 12).
+
+
+-------------------------------------------------------------------------------
+2. ARCHIVOS
+-------------------------------------------------------------------------------
+Se copian a la Pico (a la raíz, "/"):
+
+  main.py                 Programa principal y comandos de consola
+  config.py               TODA la configuración (lo único que se edita)
+  compass_config.bin      Calibración del compás heredada de 1.4 (ver nota)
+  libs/                   Carpeta con los módulos:
+      imu.py  ahrs.py  accelerometer_gyro.py  compass.py  wave_direction.py
+      settings.py  wifi_link.py  sdcard.py  utitlities.py
+      (respetar los nombres exactos, incluido "utitlities.py")
+
+Opcional en la Pico (no hace falta para funcionar):
+  MANUAL_USUARIO_1.6.txt  Este manual
+  README_1.6.md           Documentación técnica
+
+Los crea el firmware en la Pico (NO copiarlos de otra placa):
+  compass_cal15.bin       Calibración del compás de esta placa (comando CC)
+  gyro_bias.json          Error de cero del giróscopo (solo si
+                          GYRO_BIAS_SAVE = True)
+
+Quedan solo en la PC:
+  tests/                  Simulador y pruebas
+  server/                 Programa receptor de datos por Wi-Fi (sección 13)
+
+NOTA: la calibración del compás es propia de cada placa y de su montaje. Al
+actualizar el firmware de una placa que ya está calibrada, NO sobrescribir su
+compass_cal15.bin ni su compass_config.bin.
+
+
+-------------------------------------------------------------------------------
+3. INSTALACIÓN DEL FIRMWARE EN LA PICO
+-------------------------------------------------------------------------------
+Se necesita:
+  - Una PC con Thonny 4.x (https://thonny.org). En Linux:
+        sudo apt install thonny
+        sudo usermod -aG dialout $USER      (y volver a iniciar sesión)
+  - Un cable micro-USB CON DATOS (algunos cables solo cargan).
+
+3.1 MicroPython (solo la primera vez o para actualizarlo)
+  1. Con la placa desconectada, mantener apretado el botón BOOTSEL de la Pico.
+  2. Conectar el USB y soltar el botón. Aparece una unidad de disco
+     (RPI-RP2 o RP2350).
+  3. Copiar a esa unidad el archivo .uf2 de MicroPython que corresponde a la
+     placa (https://micropython.org/download/):
+        Pico (RP2040, sin Wi-Fi) ......... RPI_PICO
+        Pico W (RP2040 con Wi-Fi) ........ RPI_PICO_W
+        Pico 2 W (RP2350 con Wi-Fi) ...... RPI_PICO2_W
+     La Pico se reinicia sola. También se puede hacer desde Thonny:
+     Herramientas > Opciones > Intérprete > Instalar o actualizar MicroPython.
+  Para saber qué placa es: al conectarse, la consola muestra una línea como
+  "MicroPython v1.29.0 ...; Raspberry Pi Pico 2 W with RP2350".
+
+3.2 Copiar el firmware
+  1. Thonny: Herramientas > Opciones > Intérprete > "MicroPython (Raspberry
+     Pi Pico)", puerto /dev/ttyACM0 (Linux) o COMx (Windows).
+  2. Si el programa ya está corriendo, apretar Detener (Ctrl+F2) para tener
+     el indicador >>>.
+  3. Ver > Archivos. Arriba está la PC y abajo la Pico.
+  4. En la PC, ir a la carpeta "1.6 (beta IA)", seleccionar main.py,
+     config.py, la carpeta libs (y compass_config.bin si es una placa nueva),
+     clic derecho > "Subir a /".
+  5. Reiniciar con Ctrl+D (o desconectar y volver a conectar). main.py
+     arranca solo en cada encendido.
+
+  Alternativa por línea de comandos (con Thonny cerrado o desconectado):
+        mpremote connect /dev/ttyACM0 cp config.py main.py :
+        mpremote connect /dev/ttyACM0 cp -r libs :
+        mpremote connect /dev/ttyACM0 reset
+
+3.3 Verificar
+  En la consola tienen que aparecer, entre otras, estas líneas:
+        SD card has been mounted.          (o "Error mounting SDcard." si
+                                            no hay tarjeta: sigue andando)
+        New Filename: sd/data/HT-data-000.txt
+  Por la UART sale "EMAC IMU Sensor Ready (1.6 beta IA).".
+  Si aparece "CONFIG AVISO: ...", hay un error en config.py (sección 12).
+  Escribir CF y Enter: muestra la configuración que está usando.
+
+IMPORTANTE: mientras Thonny está conectado puede detener el programa. Para
+dejar el sensor midiendo, reiniciar (Ctrl+D) o desconectar Thonny y
+reconectar la alimentación.
+
+
+-------------------------------------------------------------------------------
+4. CONEXIONADO
+-------------------------------------------------------------------------------
+Placa IMU v2. Detalle completo en IMU-3070-DA_Manual.pdf, sección 5.
+
+  J1 (8 pines)  1 Vin 7-14 V   2 GND
+                3 OUT0 rumbo de la boya           0-3,3 V = 0-360°
+                4 OUT1 viento corregido           0-3,3 V = 0-360°
+                5 OUT2 dirección de ola           0-3,3 V = 0-360°
+                6 OUT3 altura de ola              0-3,3 V = 0-10 m
+                7 OUT4 período de ola             0-3,3 V = 0-50 s
+                8 OUT5 auxiliar (sin uso)
+  J4 (bornera)  1 Vin   2 GND   3 entrada de veleta 0-5 V = 0-360°
+  J6 (batería)  1 +5 V directo, SIN regulador (máximo 5,5 V)   2 GND
+  UART          TTL 3,3 V, GP8 = TX, GP9 = RX, 9600 8N1 por defecto.
+                NO conectar directo a RS-232.
+
+  - Las salidas analógicas tienen 100 kΩ de impedancia: el datalogger debe
+    tener entradas de alta impedancia (10 MΩ o más) o un buffer.
+  - Desconectar la alimentación antes de poner o sacar la tarjeta microSD
+    (FAT32, hasta 32 GB).
+
+
+-------------------------------------------------------------------------------
+5. MONTAJE EN LA BOYA
+-------------------------------------------------------------------------------
+La envolvente tiene marcadas dos flechas:
+  ARRIBA  vertical, hacia arriba.
+  FRENTE  hacia la referencia de la boya (la misma referencia que el 0° de la
+          veleta).
+
+  - Fijar el sensor RÍGIDO: cualquier juego o vibración se mide como ola.
+  - Lo más cerca posible del eje vertical y del centro de la boya.
+  - Nivelado. Una inclinación fija de unos pocos grados se tolera.
+  - Lejos de baterías, motores, cables de potencia, acero e imanes: alteran
+    el compás. Si se cambia algo metálico cerca, recalibrar el compás.
+  - La veleta alineada con el FRENTE. Si no se puede, corregir con
+    WIND_OFFSET_DEG (sección 12).
+  - Si se cambia la placa o el módulo MPU6050, repetir la verificación de la
+    sección 8 (la orientación de los ejes puede cambiar entre módulos).
+
+
+-------------------------------------------------------------------------------
+6. PUESTA EN MARCHA
+-------------------------------------------------------------------------------
+Al encender:
+
+  0 a 5 s     PRUEBA DE SALIDAS: LED prendido y todas las salidas analógicas a
+              3,3 V. Sirve para revisar el cableado desde el datalogger.
+  5 a 30 s    ESTABILIZACIÓN: se mide el error de cero del giróscopo y se
+              ajusta la orientación. No se detectan olas. Conviene que la
+              boya esté lo más quieta posible (en el agua igual funciona).
+              Al terminar imprime:
+                "Giróscopo: error de cero  x  y  z °/s, medido al arrancar ..."
+  desde 30 s  OPERACIÓN: el LED parpadea en cada muestreo, salen las olas
+              ($HT) y el rumbo y el viento se actualizan cada 1 s.
+  60 s        El análisis espectral empieza a acumular datos.
+  ~10 min     Primeros estadísticos ($WSTS, $WDIR, $WSPC) y se actualizan las
+              salidas de altura, período y dirección de ola. Después, cada
+              STATS_PERIOD_S segundos (590 por defecto).
+
+El rumbo de salida está suavizado (10 s): después de girar la boya tarda
+unos 30 s en llegar al valor nuevo. Es normal.
+
+6.1 Protecciones para funcionar sin atención
+  - Después de cualquier reinicio (corte de luz o watchdog) las salidas
+    analógicas quedan en 0 V hasta el primer estadístico válido. El
+    datalogger nunca registra valores viejos de antes de un cuelgue.
+  - Con WATCHDOG_ENABLE = True, la placa se reinicia sola si se cuelga el
+    muestreo o el programa principal.
+  - Si el acelerómetro o el compás dejan de responder o quedan "congelados",
+    el firmware libera el bus I2C y los vuelve a configurar solo. Avisa con
+    "AVISO I2C: ..." en la consola.
+  - Un error en una muestra no detiene la medición: se cuenta y se sigue
+    ("AVISO muestreo: ...").
+  - La tarjeta SD se escribe fuera del muestreo: una tarjeta lenta no afecta
+    la medición.
+  - Si en un período de estadísticos se perdieron más muestras que
+    STATS_MAX_LOST_PCT (1 %), ese período se DESCARTA: no salen $WSTS,
+    $WDIR ni $WSPC y las salidas de altura, período y dirección conservan el
+    valor anterior. En la consola aparece:
+        # ESTADÍSTICO DESCARTADO t=1770 s: 500 muestras perdidas (1.7 %, ...)
+    Ejemplo: la calibración del compás (CC) detiene el muestreo 30 s, así
+    que el período en que se hace se descarta. Es lo esperado.
+
+
+-------------------------------------------------------------------------------
+7. CALIBRACIÓN DEL COMPÁS
+-------------------------------------------------------------------------------
+Corrige el magnetismo propio de la placa, la caja y la estructura. Hacerla:
+  - al poner en servicio una placa nueva,
+  - al cambiar la caja, el soporte o algo metálico cercano,
+  - si el rumbo no coincide con una brújula.
+
+Pasos:
+  1. Montar el sensor en su caja y, si se puede, en la estructura de la boya.
+     Alejarse de autos, mesas metálicas, cables de potencia e imanes.
+  2. Conectar por USB y abrir la consola (Thonny).
+  3. Escribir  CC  y Enter. Aparece "Calibrating Compass...".
+  4. Durante 30 segundos, girar el sensor despacio en TODAS las orientaciones:
+     vueltas completas alrededor de los tres ejes, o "ochos" en el aire. Cada
+     cara tiene que apuntar alguna vez hacia arriba, abajo, norte, sur, este y
+     oeste. En 1.6 se calcula también la escala de cada eje, así que es
+     importante cubrir todas las posiciones, no solo girar en horizontal.
+  5. Al terminar imprime máximos, mínimos y offsets, y guarda la calibración
+     en compass_cal15.bin. El sensor vuelve a medir solo.
+  6. Verificar: poner el sensor en posición de montaje, escribir DO y girarlo
+     despacio una vuelta. La columna rumbo_AHRS tiene que aumentar en forma
+     pareja al girar en sentido horario y coincidir con una brújula
+     (más o menos 5°) en norte, este, sur y oeste. Escribir DO para cortar.
+
+Declinación magnética: el compás mide respecto del norte MAGNÉTICO. Para
+referir todo al norte geográfico, cargar MAGDEC en config.py con la
+declinación del lugar (positiva al Este, negativa al Oeste; en Argentina es
+negativa). Valor actualizado: calculadora de declinación de NOAA (modelo WMM),
+con la posición de la boya y el año.
+
+
+-------------------------------------------------------------------------------
+8. VERIFICACIÓN EN BANCO (ANTES DE IR AL AGUA)
+-------------------------------------------------------------------------------
+Con el sensor en posición de montaje, calibrado, escribir DO (una línea por
+segundo; ver columnas en la sección 10):
+
+  1. Quieto y nivelado:  inclinación menor de unos 10°,  aUp, aN y aE cerca
+     de 0 (menos de 0,2 m/s2),  glitches 0.
+  2. Levantar el FRENTE:          cabeceo POSITIVO.
+  3. Bajar el lado DERECHO:       rolido POSITIVO.
+  4. Girar en sentido horario visto desde arriba: el rumbo AUMENTA y coincide
+     con una brújula.
+  5. Empujar rápido hacia el norte: aN marca primero un pulso POSITIVO.
+     Hacia el este, lo mismo con aE.
+  6. Dejar quieto 10 minutos: NO tienen que aparecer olas ($HT) ni alturas
+     mayores a unos centímetros en $WSTS / $WSPC.
+
+Después escribir BT, esperar dos líneas y verificar que prom_us quede
+alrededor de 5000 y max_us por debajo de 20000.
+
+Si el paso 1 da una inclinación de más de 90°, o si 2 a 5 dan al revés, la
+orientación de los ejes no coincide con la placa: corregir ACC_MAP / MAG_MAP
+(config.py, sección 7). Es un ajuste técnico; ver README_1.6.md, sección 6.
+
+
+-------------------------------------------------------------------------------
+9. COMANDOS DE CONSOLA
+-------------------------------------------------------------------------------
+Escribir el comando en la consola USB (Thonny u otra terminal serie) y Enter.
+Da lo mismo mayúsculas o minúsculas. Los que dicen "activa/desactiva" se
+cortan escribiendo el mismo comando otra vez.
+
+  CC   Calibración del compás (30 s girando el sensor). Sección 7.
+  CF   Muestra la configuración en uso, los avisos de config.py, el estado
+       del Wi-Fi, el error de cero del giróscopo, los glitches descartados y
+       los contadores de robustez: errores de muestreo, errores y
+       recuperaciones de I2C, líneas de SD perdidas, estadísticos
+       descartados y muestras perdidas en el período en curso.
+  DO   Activa/desactiva la orientación: $ORI una vez por segundo.
+  DA   Activa/desactiva el acelerómetro: $RAW 10 veces por segundo.
+  DC   Activa/desactiva el compás y la veleta: 5 veces por segundo.
+  BT   Activa/desactiva la medición de tiempos: $BENCH cada 10 s.
+
+Cada pantalla de depuración imprime al activarse un encabezado (líneas que
+empiezan con #) con el nombre y la unidad de cada columna. Las tramas de datos
+($HT, $WSTS, etc.) siguen saliendo mientras tanto.
+
+
+-------------------------------------------------------------------------------
+10. PANTALLAS DE DEPURACIÓN: QUÉ ES CADA COLUMNA
+-------------------------------------------------------------------------------
+10.1  DO  ->  $ORI  (una línea por segundo)
+  $ORI  rumbo_AHRS  rumbo_salida  cabeceo  rolido  inclinacion  aUp  aN  aE  glitches
+
+  rumbo_AHRS     Rumbo instantáneo del FRENTE [°], 0 = norte, compensado por
+                 inclinación. Es el que se usa internamente para las olas.
+  rumbo_salida   El mismo rumbo suavizado (HEADING_TAU_S). Es el que sale por
+                 OUT0 y en las tramas.
+  cabeceo        [°] positivo = FRENTE levantado.
+  rolido         [°] positivo = lado DERECHO abajo.
+  inclinacion    [°] ángulo total respecto de la vertical.
+  aUp, aN, aE    Aceleración sin la gravedad, en ejes de la Tierra: arriba,
+                 norte, este [m/s2]. Quieto, cerca de 0.
+  glitches       Lecturas erróneas descartadas desde el arranque (debería
+                 quedar en 0 o crecer muy de vez en cuando).
+
+  Ejemplo con la placa quieta apuntando al norte:
+  $ORI  4.9  4.9  -7.1  -0.8  7.1  0.076  0.014  -0.001  0
+
+10.2  DA  ->  $RAW  (10 por segundo)
+  $RAW  ms  dt_ms  ax  ay  az  acc_hpf  vel_hpf  pos_hpf  aUp  aN  aE
+
+  ms             tiempo [ms]        dt_ms   intervalo entre muestras [ms]
+  ax, ay, az     aceleración en ejes del sensor [g] (az con el signo de 1.4)
+  acc_hpf        aceleración vertical filtrada [g]
+  vel_hpf        velocidad vertical [m/s]
+  pos_hpf        elevación [m]: es la "ola" del cruce por cero
+  aUp, aN, aE    aceleración en ejes de Tierra [m/s2], como en DO
+
+10.3  DC  (5 por segundo, dos líneas)
+  Secs: tiempo [s] | mx my mz: compás calibrado y filtrado | Heading: rumbo
+  WindDir: veleta [°] | CorrectedWindDir: viento corregido con el rumbo [°]
+
+10.4  BT  ->  $BENCH  (cada 10 s)
+  $BENCH  prom_us  max_us  glitch_acc  glitch_compas
+  prom_us / max_us   tiempo promedio y máximo de cada muestreo [µs]. Tiene que
+                     quedar bien por debajo de 20000 (en banco: ~4500 / ~18000).
+  glitch_acc         lecturas descartadas del acelerómetro/giróscopo.
+  glitch_compas      lecturas descartadas del compás.
+
+
+-------------------------------------------------------------------------------
+11. DATOS QUE ENTREGA
+-------------------------------------------------------------------------------
+Las tramas salen por USB, por UART y por Wi-Fi (si está activo). Cada campo
+va separado por tabulación. Las que salen se eligen con SEND_HT, SEND_WSTS,
+SEND_WDIR y SEND_WSPC. t = segundos desde el encendido. -1 = no calculable.
+
+11.1  $HT  - una línea por ola
+  $HT  t  n  H  T  Dir
+    n    número de ola dentro del período en curso
+    H    altura [m]   T  período [s]
+    Dir  dirección de la ola [°], ABSOLUTA (en 1.4 era relativa al FRENTE)
+
+11.2  $WSTS - estadísticos por cruce por cero (formato de 1.4)
+  $WSTS t  H1/3  T1/3  D1/3  H1/10  T1/10  D1/10  Hmax  Tmax  Dmoda  Rumbo  Dp
+    H en m, T en s, direcciones en °, todas ABSOLUTAS.
+    D1/3, D1/10  dirección del tercio / décimo de olas más altas
+    Dmoda        dirección más frecuente de todas las olas
+    Rumbo        rumbo medio de la boya
+    Dp           dirección de pico espectral (igual que en $WDIR)
+
+11.3  $WDIR - dirección espectral
+  $WDIR t  Dp  Dm  spread  r1  K  Hm0  Tp  Dp_slope  r1_slope  Q  nseg  Rumbo
+    Dp        dirección del pico del espectro [°]  (la principal)
+    Dm        dirección media de toda la energía [°]
+    spread    dispersión direccional [°] (chico = olas ordenadas)
+    r1        concentración 0 a 1 (cerca de 1 = una sola dirección)
+    K         control: cerca de 1 si la boya sigue bien a la ola
+    Hm0, Tp   altura [m] y período de pico [s]
+    Dp_slope, r1_slope   lo mismo por otro método, solo para comparar
+    Q         calidad: 0 = bien, 1 = olas muy chicas (Hm0 < 5 cm),
+              2 = dirección poco definida (r1 < 0,3), 3 = pocos datos
+    nseg      cantidad de segmentos promediados (con 590 s, unos 21)
+
+11.4  $WSPC - altura y períodos espectrales
+  $WSPC t  Hm0  Tp  Tm01  Tm02  Te  H1/3  T1/3  flo  Q  nseg
+    Hm0   altura significativa espectral [m] (equivale a H1/3, más estable)
+    Tp    período de pico [s]
+    Tm01  período medio [s]
+    Tm02  período medio de cruce por cero [s]
+    Te    período energético [s]
+    H1/3, T1/3   los del cruce por cero, para comparar
+    flo   frecuencia más baja usada [Hz]
+    Q, nseg   como en $WDIR
+
+11.5  Salidas analógicas (0 a 3,3 V)
+  Salida          Qué sale                                  Conversión
+  OUT0 (GP0)      rumbo de la boya, cada 1 s                ° = V x 109,09
+  OUT1 (GP1)      viento corregido, cada 1 s                ° = V x 109,09
+  OUT2 (GP2)      dirección de ola (DIR_OUT_SOURCE)         ° = V x 109,09
+  OUT3 (GP3)      altura (TYPE_AN_OUT)                      m = V x 3,030
+  OUT4 (GP4)      período (TYPE_AN_OUT)                     s = V x 15,15
+  OUT2 a OUT4 se actualizan con cada estadístico. Las conversiones de altura
+  y período valen con H_FULL_SCALE_M = 10 y T_FULL_SCALE_S = 50.
+
+11.6  Tarjeta microSD
+  Un archivo nuevo por encendido, en /sd/data/:
+    HT-data-xxx.txt   olas individuales ($HT)
+    WS-data-xxx.txt   estadísticos ($WSTS, $WDIR, $WSPC)
+  Sin tarjeta el sensor funciona igual.
+
+
+-------------------------------------------------------------------------------
+12. CONFIGURACIÓN BÁSICA (config.py)
+-------------------------------------------------------------------------------
+Todo se configura en config.py. Cada parámetro tiene su explicación y sus
+opciones adentro del archivo. Para cambiar algo:
+  1. Editar config.py en la PC (respetar mayúsculas, comas, comillas,
+     True/False y el punto decimal).
+  2. Subirlo a la Pico (Thonny: "Subir a /", o mpremote cp config.py :).
+  3. Reiniciar (Ctrl+D) y escribir CF para confirmar los valores.
+Si un valor está mal escrito o fuera de rango, el sensor NO se cuelga: usa el
+valor por defecto y avisa con "CONFIG AVISO: ..." al arrancar.
+
+12.1  Lo que normalmente se ajusta
+  MAGDEC = 0.0             Declinación magnética [°] (sección 7).
+  STATS_PERIOD_S = 590     Cada cuánto se calculan los estadísticos [s].
+                           Típicos: 290, 590, 1190, 1790. Para el espectro,
+                           no menos de 290.
+  STATS_MAX_LOST_PCT = 1.0 Si en un período se pierde más de este % de las
+                           muestras, ese período se descarta: no se publica
+                           ni se actualizan las salidas de altura, período y
+                           dirección (sección 6.1). 100 = no descartar nunca.
+  TYPE_AN_OUT = 1          Qué altura/período salen por OUT3/OUT4:
+                             0 media   1 H1/3 y T1/3 (como 1.4)   2 H1/10
+                             3 Hm0 y Tp     4 Hm0 y Tm02
+  DIR_OUT_SOURCE = 0       Dirección por OUT2: 0 = Dp espectral,
+                           1 = tercio de olas más altas.
+  H_FULL_SCALE_M = 10.0    Altura que corresponde a 3,3 V (10 o 5 m).
+  T_FULL_SCALE_S = 50.0    Período que corresponde a 3,3 V.
+  SEND_HT, SEND_WSTS, SEND_WDIR, SEND_WSPC   True/False: qué tramas salen.
+  UART_ENABLE / UART_BAUD  Puerto serie y velocidad (9600 por defecto).
+  SD_ENABLE, SD_LOG_HT, SD_LOG_STATS          Qué se graba en la tarjeta.
+  WATCHDOG_ENABLE = False  Reinicia la placa si el programa se cuelga
+                           (el muestreo o el lazo principal). Recomendado
+                           True en campo. Con True, Thonny puede tener
+                           problemas para detener el programa.
+  HEADING_TAU_S = 10.0     Suavizado del rumbo de salida [s]. Más grande =
+                           más estable y más lento. 0 = instantáneo.
+  WIND_OFFSET_DEG = 0.0    Corrección si el 0° de la veleta no coincide con
+                           el FRENTE del sensor [°].
+  WIND_ADC_FULL_SCALE      Lectura de la veleta que corresponde a 360°.
+  WIFI_...                 Ver sección 13.
+
+12.2  Opción en prueba: error de cero del giróscopo guardado
+  GYRO_BIAS_SAVE = False   (por defecto). El giróscopo se calibra en los 30 s
+                           del arranque, como en 1.4.
+  Con True, el valor se guarda en gyro_bias.json. Si la boya arranca con
+  olas usa el valor guardado, y lo va actualizando cada GYRO_BIAS_UPDATE_MIN
+  minutos. Para probarlo: ponerlo en True, encender en tierra quieto y
+  verificar que al arrancar diga "medido al arrancar" y que se cree
+  gyro_bias.json; en el arranque siguiente tiene que decir "error de cero
+  guardado ...". Para volver atrás, False (el archivo queda pero no se usa).
+
+12.3  Lo que NO conviene tocar sin pruebas
+  SAMPLE_INTERVAL_MS (20)  Todo el cálculo está ajustado para 50 Hz.
+  ACC_MAP, MAG_MAP         Orientación de los sensores en la placa. Solo si
+                           la verificación de la sección 8 falla.
+  ACC_OFFSET               Offsets del acelerómetro de cada unidad.
+  AHRS_KP, AHRS_KI, AHRS_KM, SPEC_..., GLITCH_..., MPU_DLPF
+                           Ajustes del procesamiento. Ver README_1.6.md.
+  SIM_MODE                 Suma una ola falsa para pruebas. NUNCA True en
+                           campo.
+
+
+-------------------------------------------------------------------------------
+13. WI-FI Y SERVIDOR DE DATOS
+-------------------------------------------------------------------------------
+Solo con Pico W o Pico 2 W (con su MicroPython, sección 3.1). En config.py,
+sección 5:
+  WIFI_ENABLE = True
+  WIFI_SSID = "nombre_de_la_red"      WIFI_PASSWORD = "clave"
+  WIFI_SERVER = "IP del servidor"     WIFI_PORT = 5005
+  WIFI_PROTOCOL = "UDP" (recomendado) o "TCP"
+  WIFI_STATION_ID = "EMAC01"          Nombre del equipo, va delante de cada
+                                      trama.
+  WIFI_POWER_MODE = "PERFORMANCE"     Ahorro de energía de la radio
+                                      ("POWERSAVE" consume menos).
+El sensor manda las mismas tramas que por UART. Si la red se cae, reintenta
+cada WIFI_RETRY_S segundos y guarda las últimas tramas en memoria; la medición
+nunca se detiene. CF muestra el estado de la conexión.
+
+En el servidor (PC con Linux), el programa de la carpeta server/ recibe y
+guarda los datos, un archivo por mes y por equipo:
+  equipos/EMAC01/datos/IMU_2026-12.txt
+Instrucciones en server/README_server.md. Prueba rápida sin el servidor:
+  nc -ul 5005      (UDP)
+
+
+-------------------------------------------------------------------------------
+14. PROBLEMAS FRECUENTES
+-------------------------------------------------------------------------------
+No aparece nada en la consola / Thonny no conecta
+  - Cable sin datos, o el puerto lo tiene otro programa (cerrar otras
+    terminales serie). En Linux, el usuario tiene que estar en el grupo
+    dialout.
+
+"Error mounting SDcard."
+  - No hay tarjeta, está mal insertada o no está en FAT32. El sensor sigue
+    funcionando sin grabar.
+
+"CONFIG AVISO: ..."
+  - Un parámetro de config.py está mal escrito o fuera de rango; se usa el
+    valor por defecto. Corregirlo y verificar con CF.
+
+El rumbo no coincide con la brújula o salta al girar
+  - Recalibrar el compás (sección 7) lejos de metales y con el sensor ya en
+    su caja. Revisar que no haya hierro, imanes o cables de corriente cerca.
+  - Si la diferencia es fija, revisar MAGDEC.
+
+Aparecen olas o alturas con la boya quieta
+  - Revisar con DO: la inclinación tiene que ser chica y aUp/aN/aE cerca de 0.
+    Si la inclinación es de más de 90°, la orientación de los ejes está mal
+    (sección 8).
+  - El sensor tiene que estar rígido: un soporte flojo vibra y se mide como
+    ola.
+  - Reiniciar quieto: si el arranque fue con mucho movimiento, el error de
+    cero del giróscopo puede quedar mal (o activar GYRO_BIAS_SAVE, 12.2).
+  - Ver si glitches / glitch_acc crecen seguido (cables o conectores del
+    MPU6050).
+
+El rumbo de salida tarda en seguir el giro
+  - Es el suavizado HEADING_TAU_S (10 s). Bajarlo si se necesita más rápido.
+
+Aparece "# ESTADÍSTICO DESCARTADO" o falta un período de estadísticos
+  - Se perdieron muestras en ese período (sección 6.1). Si fue durante una
+    calibración CC o al conectar Thonny, es normal. Si se repite en
+    operación, revisar con CF los errores de I2C y de muestreo, y el
+    cableado y la alimentación de la placa.
+
+Aparece "AVISO I2C" seguido
+  - Cable o conector del MPU6050 o del compás flojo, ruido en la
+    alimentación o módulo dañado. El firmware se recupera solo, pero la causa
+    hay que buscarla.
+
+Las salidas espectrales salen -1 o Q = 3
+  - Todavía no hay datos suficientes (primer período) o STATS_PERIOD_S es
+    muy corto (menos de ~150 s).
+
+El programa no se detiene desde Thonny
+  - Con WATCHDOG_ENABLE = True la placa se reinicia sola. Apretar Detener
+    varias veces, o poner WATCHDOG_ENABLE = False mientras se trabaja en banco.
+
+Después de cargar el firmware "no mide"
+  - Si se cargó desde Thonny con "Ejecutar", está corriendo igual. Para
+    dejarlo en marcha en forma definitiva, reiniciar (Ctrl+D) o reconectar la
+    alimentación.
+
+
+-------------------------------------------------------------------------------
+15. LISTA RÁPIDA DE INSTALACIÓN
+-------------------------------------------------------------------------------
+  [ ] MicroPython de la variante correcta cargado en la Pico (3.1).
+  [ ] main.py, config.py y libs/ copiados a la Pico (3.2).
+  [ ] config.py revisado: MAGDEC, STATS_PERIOD_S, TYPE_AN_OUT, salidas,
+      UART, SD, WATCHDOG_ENABLE = True para campo, Wi-Fi si corresponde.
+  [ ] Arranque sin "CONFIG AVISO" y CF con los valores esperados.
+  [ ] Sensor montado rígido, nivelado, FRENTE alineado con la referencia,
+      lejos de metales.
+  [ ] Compás calibrado (CC) en su montaje y verificado con brújula.
+  [ ] Verificación en banco con DO (sección 8) y BT.
+  [ ] Prueba de salidas: 3,3 V en todas durante los primeros 5 s, vistas en
+      el datalogger.
+  [ ] Tarjeta SD puesta y archivos HT-data / WS-data creándose.
+  [ ] Anotar la configuración usada (CF) junto con los datos de campo.
+
+===============================================================================
+  IADO (CONICET-UNS) - Red EMAC.  Documento del firmware 1.6 (beta IA).
+===============================================================================

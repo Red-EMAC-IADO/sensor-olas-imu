@@ -1,4 +1,4 @@
-# EMAC IMU 1.5 (beta IA)
+# EMAC IMU 1.6 (beta IA)  -  ganancias en config.py (sección 8)
 # Filtro de actitud (AHRS) tipo Mahony con giróscopo + acelerómetro + magnetómetro.
 #
 # Para qué sirve:
@@ -34,7 +34,12 @@ class Mahony:
     # Si |a| se aparta de 1 g más que esto, no se usa la gravedad en ese paso
     ACC_GATE = 0.15
 
-    def __init__(self):
+    def __init__(self, cfg=None):
+        # 1.6: ganancias de operación desde config.py (sección 8)
+        if cfg is not None:
+            self.KP_RUN = cfg.AHRS_KP
+            self.KI_RUN = cfg.AHRS_KI
+            self.KM_RUN = cfg.AHRS_KM
         self.q0, self.q1, self.q2, self.q3 = 1.0, 0.0, 0.0, 0.0
         self.ibx, self.iby, self.ibz = 0.0, 0.0, 0.0   # integral (bias de giro) rad/s
         self.kp, self.ki, self.km = self.KP_FAST, self.KI_FAST, self.KM_FAST

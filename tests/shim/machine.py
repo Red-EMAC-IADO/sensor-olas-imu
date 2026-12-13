@@ -5,6 +5,7 @@ STATE = {'acc': (0, 0, 16384), 'gyr': (0, 0, 0), 'mag': (0, 0, 0), 'adc': 0}
 class Pin:
     OUT = 1
     IN = 0
+    PULL_UP = 1
     def __init__(self, *a, **k): self.v = 0
     def value(self, v=None):
         if v is not None: self.v = v

@@ -1,5 +1,10 @@
-# EMAC IMU 1.5 (beta IA)
-# Basado en 1.4 (beta SD). Cambios principales:
+# EMAC IMU 1.6 (beta IA)
+# 1.6: parámetros en config.py; salidas centralizadas en emit() (USB, UART,
+#      SD, Wi-Fi) habilitables por trama.
+# 1.6: se agrega la trama $WSPC con altura y períodos espectrales (Hm0, Tp,
+#      Tm01, Tm02, Te) junto a los de cruce por cero, y las opciones 3 y 4 de
+#      TYPE_AN_OUT para sacarlos por las salidas analógicas.
+# Basado en 1.5 / 1.4 (beta SD). Cambios principales de 1.5:
 #   - MPU6050: lectura en ráfaga (acelerómetro + temperatura + giróscopo en una
 #     sola transacción I2C), escalas cacheadas y filtro pasa-bajos interno
 #     (DLPF) activado para evitar aliasing de vibraciones a 50 Hz.
@@ -20,6 +25,7 @@ from time import ticks_ms, ticks_diff
 import math
 from libs.utitlities import *
 from libs.wave_direction import WaveDirection
+# Los parámetros ajustables se leen de config.py (libs/settings.py)
 
 
 #
@@ -115,66 +121,63 @@ class MPU6050:
 
 
 class AccelerometerGyro():
-    NWMAX = const(50)               # Max length for vectors
-    NMAVG = const(10)               # Max length for Moving Average
-    MIN_WAVE_HTH = 0.1              # Minimun Wave Heigth (mts)
-    MAX_WAVE_HTH = 10.00            # Maximun Wave Heigth (mts)
-    MIN_WAVE_PER = const(1000)      # Minimun Wave Period (millisec)
-    MAX_WAVE_PER = const(40000)     # Maximun Wave Period (millisec)
+    # 1.6: todos los parámetros ajustables se leen de config.py (ver
+    # libs/settings.py). Acá solo quedan valores derivados y de hardware.
 
-    # 0 = AVG with STD;  1 = AVG of 1/3; 2 = AVG of 1/10
-    TYPE_AN_OUT = const(1)
+    def __init__(self, i2c: I2C, cfg, wifi=None) -> None:
+        self.cfg = cfg
+        self.wifi = wifi
+        self.NWMAX = cfg.WAVE_BUFFER
+        self.NMAVG = cfg.MOVING_AVG_N
+        self.MIN_WAVE_HTH = cfg.MIN_WAVE_HEIGHT_M
+        self.MAX_WAVE_HTH = cfg.MAX_WAVE_HEIGHT_M
+        self.MIN_WAVE_PER = int(cfg.MIN_WAVE_PERIOD_S * 1000)
+        self.MAX_WAVE_PER = int(cfg.MAX_WAVE_PERIOD_S * 1000)
+        self.WAVE_H_CORR = cfg.WAVE_HEIGHT_CORR
+        self.MIN_WAVES = cfg.MIN_WAVES_FOR_STATS
+        self.TYPE_AN_OUT = cfg.TYPE_AN_OUT
+        self.DIR_OUT_SOURCE = cfg.DIR_OUT_SOURCE
+        self.DHPF_COEF = cfg.DHPF_COEF
+        self.DHPF_COEF_H = cfg.DHPF_COEF
+        self.METERS_TO_BIN = 65535 / cfg.H_FULL_SCALE_M     # 6553,5 con 10 m
+        self.SECONDS_TO_BIN = 65535 / cfg.T_FULL_SCALE_S    # 1310,7 con 50 s
+        self.SETTLE_MS = int(cfg.STARTUP_SETTLE_S * 1000)
+        # Eje vertical del sensor según ACC_MAP (fila ABAJO): da el signo de
+        # la aceleración vertical para el cruce por cero y la dirección por ola.
+        self.D_IDX, self.D_SGN = cfg.ACC_MAP[2]
+        # Referencia de arranque: ticks_ms() NO vuelve a 0 con un soft reset
+        # (Ctrl-D, Ejecutar en Thonny), así que los tiempos se miden desde acá.
+        self.T_BOOT = ticks_ms()
+        self.SPECTRAL_WARMUP_MS = int(cfg.SPEC_WARMUP_S * 1000)
+        self.STATS_PERIOD_S = cfg.STATS_PERIOD_S
 
-    # Fuente de la salida analógica de dirección (OUT2):
-    # 0 = dirección de pico espectral Dp (si la calidad es buena; si no, 1/3)
-    # 1 = dirección del tercio de olas más altas (por ola, covarianza)
-    DIR_OUT_SOURCE = const(0)
-
-    # Filtro pasa-bajos interno del MPU6050 (5 = 10 Hz). En 1.4 quedaba en
-    # 0 (260 Hz) y con muestreo a 50 Hz las vibraciones se "doblaban" a la
-    # banda de olas.
-    MPU_DLPF = const(5)
-
-    # Digital_High_Pass_Filter Config @ 20ms
-    DHPF_COEF = 0.993
-    DHPF_COEF_H = 0.993             # para las aceleraciones horizontales N/E
-
-    # Rangos
-    METERS_TO_BIN = 6553.5
-    SECONDS_TO_BIN = 1310.7
-
-    # Espera tras el arranque antes de alimentar el análisis espectral (ms):
-    # da tiempo a que el AHRS converja con ganancias bajas.
-    SPECTRAL_WARMUP_MS = const(60000)
-
-    def __init__(self, i2c: I2C, Use_SERIALOUT=False, Sim_Mode=False, magdec=0.0) -> None:
         # Acelerometer
         address_accelerometer = i2c.scan()[0]
         self.accelerometer = MPU6050(i2c, address_accelerometer)
         self.accelerometer.wake()
         self.accelerometer.write_accel_range(0)
         self.accelerometer.write_gyro_range(0)
-        self.accelerometer.write_lpf_range(self.MPU_DLPF)
-        self.ax_off, self.ay_off, self.az_off = [-0.05, 0.02, 0.05]
-        # Bias del giróscopo (°/s), se estima en los primeros 30 s
+        self.accelerometer.write_lpf_range(cfg.MPU_DLPF)
+        self.ax_off, self.ay_off, self.az_off = cfg.ACC_OFFSET
+        # Bias del giróscopo (°/s), se estima durante la estabilización
         self.gx_off, self.gy_off, self.gz_off = 0.0, 0.0, 0.0
-        self.magdec = magdec
+        self.magdec = cfg.MAGDEC
 
         # Outputs
         self.wave_dir_out = PWM(Pin(2), freq=50000, duty_u16=0)
         self.wave_h = PWM(Pin(3), freq=50000, duty_u16=0)
         self.wave_t = PWM(Pin(4), freq=50000, duty_u16=0)
 
-        if Use_SERIALOUT:
-            self.uart_1 = create_serial_uart()
-            self.uart_1.write("EMAC IMU Sensor Ready (1.5 beta IA). \n")
+        if cfg.UART_ENABLE:
+            self.uart_1 = create_serial_uart(baud=cfg.UART_BAUD)
+            self.uart_1.write("EMAC IMU Sensor Ready (1.6 beta IA). \n")
             print(self.uart_1)
         else:
             self.uart_1 = None
 
         # Accelerometer Values
         self.lastmillis = ticks_ms()
-        self.lastwrite = 0
+        self.lastwrite = self.T_BOOT
         self.t_start = 0
         self.ai = 0
         self.ai0 = 0
@@ -182,8 +185,6 @@ class AccelerometerGyro():
         self.mvg_avg = [0 for _ in range(self.NMAVG)]
         self.iw = 0
         self.nw = 0
-        self.PERIODS = [120, 290, 590, 1190, 1790]
-        self.wp = 2  # Write To Terminal and DA each 9.5 min (590 sec)
         self.wp0 = 0
         self.dt = 0
         self.acc = [0, 0]
@@ -209,11 +210,20 @@ class AccelerometerGyro():
         self.wperiod = 0
         self.heading = 0.0
 
-        # Análisis espectral direccional
-        self.wave_dir = WaveDirection(magdec)
+        # Análisis espectral (dirección, altura y períodos)
+        self.wave_dir = WaveDirection(cfg.MAGDEC, cfg)
         self.pending_stats = None
+        # 1.6: robustez. Las líneas para la SD se encolan (se pueden generar
+        # dentro de la interrupción) y se escriben desde el lazo principal.
+        self.sd_queue = []
+        self.sd_dropped = 0
+        # Muestras perdidas en el período (las cuenta imu.py) y descartes
+        self.lost_samples = 0
+        self.MAX_LOST_PCT = cfg.STATS_MAX_LOST_PCT
+        self.EXPECTED = cfg.STATS_PERIOD_S * 1000 / cfg.SAMPLE_INTERVAL_MS
+        self.stats_discarded = 0
 
-        self.simulate_mode = Sim_Mode
+        self.simulate_mode = cfg.SIM_MODE
         self.debug_accelerometer = False
         self.debug_count = 0
 
@@ -221,11 +231,49 @@ class AccelerometerGyro():
         self.earth = (0.0, 0.0, 0.0, 0.0, 0.0)
 
         # SD Card Check
-        self.has_sd_card = check_mount_sd()
+        self.has_sd_card = cfg.SD_ENABLE and check_mount_sd()
         if self.has_sd_card:
             self.fnamedata = get_file_name()
             self.fnamestats = self.fnamedata.replace("HT-data", "WS-data")
             print("New Filename: ", self.fnamedata)
+
+    ####
+    def emit(self, tag, text, sd_path=None):
+        """Envía una trama a las salidas habilitadas en config.py:
+        consola USB, UART, Wi-Fi y (si se indica el archivo) tarjeta SD."""
+        if self.cfg.USB_PRINT:
+            print(tag, text)
+        if self.uart_1 is not None:
+            self.uart_1.write(tag + '\t')
+            self.uart_1.write(text)
+            self.uart_1.write('\n')
+        if self.wifi is not None:
+            self.wifi.send(tag + '\t' + text)
+        if sd_path is not None and self.has_sd_card:
+            self._sd(sd_path, text if tag == "$HT" else tag + "\t" + text)
+
+    def _sd(self, path, line):
+        """Encola una línea para la SD (no escribe: se llama desde la interrupción)."""
+        q = self.sd_queue
+        if len(q) >= 200:
+            q.pop(0)
+            self.sd_dropped += 1
+        q.append((path, line))
+
+    def flush_sd(self):
+        """Escribe en la SD lo encolado. Solo desde el lazo principal."""
+        if not self.sd_queue:
+            return
+        q = self.sd_queue
+        self.sd_queue = []
+        by_path = {}
+        for path, line in q:
+            if path in by_path:
+                by_path[path].append(line)
+            else:
+                by_path[path] = [line]
+        for path in by_path:
+            save_data(data="\n".join(by_path[path]), path=path)
 
     ####
     def get_accel(self) -> tuple:
@@ -241,6 +289,15 @@ class AccelerometerGyro():
         return (ax, ay, az, am, _as,
                 gx - self.gx_off, gy - self.gy_off, gz - self.gz_off)
 
+    def reinit(self, i2c):
+        """1.6: vuelve a configurar el MPU6050 después de recuperar el bus."""
+        a = self.accelerometer
+        a.i2c = i2c
+        a.wake()
+        a.write_accel_range(0)
+        a.write_gyro_range(0)
+        a.write_lpf_range(self.cfg.MPU_DLPF)
+
     def set_gyro_bias(self, bx, by, bz):
         self.gx_off, self.gy_off, self.gz_off = bx, by, bz
 
@@ -253,9 +310,11 @@ class AccelerometerGyro():
         self.earth = earth
         self.ax, self.ay, self.az, self.am, self._as = values[0], values[1], values[2], values[3], values[4]
 
-        # Define by Board Orientation (igual que 1.4)
+        # Signo vertical: en 1.4 era "ay >= 0" (placa con Y arriba). Ahora sale de
+        # ACC_MAP: en reposo la fuerza específica sobre ABAJO es negativa.
+        fD = values[self.D_IDX] * self.D_SGN
         self.az = -self.az
-        self.ai = self.am if self.ay >= 0 else -self.am
+        self.ai = self.am if fD <= 0 else -self.am
 
         if self.simulate_mode:
             P = 10
@@ -294,33 +353,33 @@ class AccelerometerGyro():
             self.cov_n += w * self.aN_hpf
             self.cov_e += w * self.aE_hpf
 
-            if ticks_ms() > self.SPECTRAL_WARMUP_MS:
+            if ticks_diff(ticks_ms(), self.T_BOOT) > self.SPECTRAL_WARMUP_MS:
                 self.wave_dir.feed(up, aN, aE, sN, sE)
 
-            if self.zero_down_cross(1.20):
+            if self.zero_down_cross(self.WAVE_H_CORR):
                 HTsts = "\t".join(["{:.0f}".format(self.lastmillis / 1000),
                                    str(self.nw),
                                    "{:.2f}".format(self.wheight),
                                    "{:.2f}".format(self.wperiod / 1000),
                                    "{:.0f}".format(self.wave_dir_instantaneous)
                                    ])
-                print("$HT", HTsts)
-                if self.uart_1 is not None:
-                    self.uart_1.write('$HT\t')
-                    self.uart_1.write(HTsts)
-                    self.uart_1.write('\n')
-                if self.has_sd_card:
-                    save_data(data=HTsts, path=self.fnamedata)
+                if self.cfg.SEND_HT:
+                    self.emit("$HT", HTsts,
+                              self.fnamedata if (self.has_sd_card and self.cfg.SD_LOG_HT) else None)
+                elif self.has_sd_card and self.cfg.SD_LOG_HT:
+                    self._sd(self.fnamedata, HTsts)
 
         # Cierre del período de estadísticos: solo se toma una "foto" de los
         # datos; el cálculo y la escritura se hacen en service().
         self.wp0 = (ticks_diff(self.lastmillis, self.lastwrite) / 1000)
         if self.wp0 <= 0:
             self.wp0 = 0
-        if self.wp0 >= self.PERIODS[self.wp]:
+        if self.wp0 >= self.STATS_PERIOD_S:
             n = min(self.nw, self.NWMAX)
             self.pending_stats = (ticks_ms(), n, self.hs[:n], self.ts[:n],
-                                  self.wcn[:n], self.wce[:n], self.heading)
+                                  self.wcn[:n], self.wce[:n], self.heading,
+                                  self.lost_samples)
+            self.lost_samples = 0
             self.reset_vectors()
             self.nw = 0
             self.lastwrite = self.lastmillis
@@ -332,7 +391,7 @@ class AccelerometerGyro():
                 self.acelerometer_raw_data()
 
     def movement_calibration(self) -> bool:
-        if ticks_ms() < 30000:
+        if ticks_diff(ticks_ms(), self.T_BOOT) < self.SETTLE_MS:
             self.pos = [0, 0]
             self.vel = [0, 0]
             self.reset_vectors()
@@ -394,14 +453,15 @@ class AccelerometerGyro():
             st = self.pending_stats
             self.pending_stats = None
             self.write_data_waves(st)
+        self.flush_sd()
 
     def write_data_waves(self, st):
-        t_ms, n, hs, ts, wcn, wce, heading = st
+        t_ms, n, hs, ts, wcn, wce, heading, lost = st
         h13sd, t13sd, h13sh, t13sh = 0, 0, 0, 0
         h10sh, t10sh, hmax, tmax = 0, 0, 0, 0
         wdmode, wd10, wd13 = 0, 0, 0
 
-        if n > self.NWMAX / 3:
+        if n >= self.MIN_WAVES:
             h13sd = self.get_mean_value_with_STD(hs)
             t13sd = self.get_mean_value_with_STD(ts)
             sectors = [int(vec_dir_from(wcn[i], wce[i], self.magdec) / 22.5) % 16 for i in range(n)]
@@ -411,6 +471,15 @@ class AccelerometerGyro():
 
         # Espectro direccional del período
         sp = self.wave_dir.finalize()
+
+        # 1.6: período con muestras perdidas -> no se publica nada ni se
+        # actualizan las salidas analógicas (quedan como estaban).
+        lost_pct = 100.0 * lost / self.EXPECTED
+        if lost > 0 and lost_pct > self.MAX_LOST_PCT:
+            self.stats_discarded += 1
+            print("# ESTADÍSTICO DESCARTADO t={:.0f} s: {} muestras perdidas ({:.1f} %, límite {} %)".format(
+                t_ms / 1000, lost, lost_pct, self.MAX_LOST_PCT))
+            return
 
         WSTS = "\t".join(["{:.0f}".format(t_ms / 1000),
                           "{:.2f}".format(h13sh),
@@ -440,18 +509,27 @@ class AccelerometerGyro():
                           "{:.1f}".format(heading)
                           ])
 
-        print("$WSTS\t", WSTS)
-        print("$WDIR\t", WDIR)
-        if self.uart_1 is not None:
-            self.uart_1.write('$WSTS\t')
-            self.uart_1.write(WSTS)
-            self.uart_1.write('\n')
-            self.uart_1.write('$WDIR\t')
-            self.uart_1.write(WDIR)
-            self.uart_1.write('\n')
-        if self.has_sd_card:
-            save_data(data="$WSTS\t" + WSTS, path=self.fnamestats)
-            save_data(data="$WDIR\t" + WDIR, path=self.fnamestats)
+        # Altura y períodos espectrales vs. cruce por cero (1.6)
+        WSPC = "\t".join(["{:.0f}".format(t_ms / 1000),
+                          "{:.2f}".format(sp['Hm0']),
+                          "{:.2f}".format(sp['Tp']),
+                          "{:.2f}".format(sp['Tm01']),
+                          "{:.2f}".format(sp['Tm02']),
+                          "{:.2f}".format(sp['Te']),
+                          "{:.2f}".format(h13sh),
+                          "{:.2f}".format(t13sh),
+                          "{:.3f}".format(sp['flo']),
+                          str(sp['Q']),
+                          str(sp['nseg'])
+                          ])
+
+        sd = self.fnamestats if (self.has_sd_card and self.cfg.SD_LOG_STATS) else None
+        if self.cfg.SEND_WSTS:
+            self.emit("$WSTS", WSTS, sd)
+        if self.cfg.SEND_WDIR:
+            self.emit("$WDIR", WDIR, sd)
+        if self.cfg.SEND_WSPC:
+            self.emit("$WSPC", WSPC, sd)
 
         # Dirección para la salida analógica (ya es absoluta: NO se suma rumbo)
         if self.DIR_OUT_SOURCE == 0 and sp['Q'] == 0:
@@ -459,7 +537,12 @@ class AccelerometerGyro():
         else:
             wdir_out = wd13
 
-        if self.TYPE_AN_OUT == 0:
+        spec_ok = sp['Q'] != 3 and sp['Hm0'] > 0
+        if self.TYPE_AN_OUT == 3 and spec_ok:
+            hh, tt = sp['Hm0'], sp['Tp']
+        elif self.TYPE_AN_OUT == 4 and spec_ok:
+            hh, tt = sp['Hm0'], sp['Tm02']
+        elif self.TYPE_AN_OUT == 0:
             hh, tt = h13sd, t13sd
         elif self.TYPE_AN_OUT == 2:
             hh, tt = h10sh, t10sh
@@ -468,8 +551,9 @@ class AccelerometerGyro():
         self.wave_h.duty_u16(max(min(int(hh * self.METERS_TO_BIN), 65535), 0))
         self.wave_t.duty_u16(max(min(int(tt * self.SECONDS_TO_BIN), 65535), 0))
         self.wave_dir_out.duty_u16(max(min(int((wdir_out % 360) / 360 * 65535), 65535), 0))
-        print("Heading:", heading, "Wave dir (abs):", wdir_out,
-              "Dp:", sp['Dp'], "Q:", sp['Q'])
+        if self.cfg.USB_PRINT:
+            print("Heading:", heading, "Wave dir (abs):", wdir_out,
+                  "Dp:", sp['Dp'], "Q:", sp['Q'])
 
     @staticmethod
     def signif_height(hs, ts, wcn, wce, magdec):
@@ -528,3 +612,9 @@ class AccelerometerGyro():
 
     def change_debug(self):
         self.debug_accelerometer = not self.debug_accelerometer
+        if self.debug_accelerometer:
+            print("# DA activado. 10 líneas por segundo:")
+            print("# $RAW\tms\tdt_ms\tax\tay\taz\tacc_hpf\tvel_hpf\tpos_hpf\taUp\taN\taE")
+            print("#     \t    \t     \t[g] ejes del sensor (az con signo de 1.4)\t[g]\t[m/s]\t[m]\t[m/s2] ejes de Tierra")
+        else:
+            print("# DA desactivado")

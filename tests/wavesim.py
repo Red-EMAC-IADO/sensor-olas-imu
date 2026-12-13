@@ -119,19 +119,30 @@ def simulate(duration=1300.0, fs=50.0, hs=0.8, tp=5.0, dir_from=120.0, spread_s=
     mb = np.einsum('nji,j->ni', R, B)
 
     # --- A ejes y unidades de cada sensor ---
-    # MPU: F=-az, R=+ax, D=-ay  ->  ax=R, ay=-D, az=-F
+    # MPU (verificado en banco): F=-az, R=-ax, D=+ay  ->  ax=-R, ay=D, az=-F
     fb += rng.standard_normal(fb.shape) * acc_noise_g
     acc_off = np.array([-0.05, 0.02, 0.05])                  # lo que corrige el firmware
-    acc_raw = np.stack([fb[:, 1], -fb[:, 2], -fb[:, 0]], 1) - acc_off
+    acc_raw = np.stack([-fb[:, 1], fb[:, 2], -fb[:, 0]], 1) - acc_off
     gb = rng.uniform(-1, 1, 3) * gyro_bias_dps
     gd = np.degrees(gyr) + rng.standard_normal(gyr.shape) * gyro_noise_dps
-    gyr_raw = np.stack([gd[:, 1], -gd[:, 2], -gd[:, 0]], 1) + gb
+    gyr_raw = np.stack([-gd[:, 1], gd[:, 2], -gd[:, 0]], 1) + gb
     # QMC: F=+mz, R=-mx, D=-my -> mx=-R, my=-D, mz=F
     mag_raw = np.stack([-mb[:, 1], -mb[:, 2], mb[:, 0]], 1) * 12000 + rng.standard_normal(mb.shape) * mag_noise
 
     acc_i = np.clip(np.round(acc_raw * 16384), -32768, 32767).astype(np.int16)
     gyr_i = np.clip(np.round(gyr_raw * 131), -32768, 32767).astype(np.int16)
     mag_i = np.clip(np.round(mag_raw), -32768, 32767).astype(np.int16)
+    # Momentos espectrales "verdaderos" del mar simulado: se calculan sobre la
+    # elevación realmente generada (las componentes de igual frecuencia
+    # interfieren y la energía realizada no es exactamente la nominal).
+    E_ = np.abs(np.fft.rfft(eta)) ** 2
+    fr_ = np.fft.rfftfreq(n, 1 / fs)
+    sel = (fr_ > 0.03) & (fr_ < 1.0)
+    m = [np.sum(E_[sel] * fr_[sel] ** k) for k in (-1, 0, 1, 2)]
+    m0_eta = np.var(eta)
+    m = [v * m0_eta / m[1] for v in m]
     truth = dict(dir_from=dir_from, hs=hs, tp=tp,
+                 Hm0=4 * np.sqrt(m[1]), Te=m[0] / m[1], Tm01=m[1] / m[2],
+                 Tm02=np.sqrt(m[1] / m[3]),
                  heading_deg=(np.degrees(np.arctan2(R[:, 1, 0], R[:, 0, 0])) % 360))
     return acc_i, gyr_i, mag_i, truth

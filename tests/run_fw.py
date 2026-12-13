@@ -35,9 +35,9 @@ for k in range(len(acc)):
     except Exception as e:
         errors.append('%.0f s: %r' % (CLK[0], e))
 sys.stdout = real
-res = {'WSTS': [], 'WDIR': [], 'HT': [], 'cpu_s': time.perf_counter() - t0, 'errors': errors}
+res = {'WSTS': [], 'WDIR': [], 'WSPC': [], 'HT': [], 'cpu_s': time.perf_counter() - t0, 'errors': errors}
 for line in buf.getvalue().splitlines():
-    for tag in ('WSTS', 'WDIR', 'HT'):
+    for tag in ('WSTS', 'WDIR', 'WSPC', 'HT'):
         if line.startswith('$' + tag):
             res[tag].append([float(x) for x in line.split()[1:]])
 json.dump(res, open(out, 'w'))

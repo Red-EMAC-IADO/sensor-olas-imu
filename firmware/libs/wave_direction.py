@@ -1,5 +1,12 @@
-# EMAC IMU 1.5 (beta IA)
-# Dirección de olas por análisis espectral cruzado (método de boya direccional).
+# EMAC IMU 1.6 (beta IA)  -  parámetros en config.py (sección 9)
+# Dirección de olas por análisis espectral cruzado (método de boya direccional)
+# y, desde 1.6, parámetros espectrales de altura y período:
+#   Hm0 = 4 sqrt(m0)        altura significativa espectral
+#   Tp  = 1 / f_pico        período de pico
+#   Tm01 = m0 / m1          período medio
+#   Tm02 = sqrt(m0 / m2)    período medio de cruce por cero (comparable a Tz)
+#   Te  = Tm-10 = m-1 / m0  período energético
+# con mn = integral de f^n E(f) df sobre la banda [flo, FMAX].
 #
 # Señales de entrada (a 50 Hz, ya en ejes de Tierra gracias al AHRS):
 #   up  : aceleración vertical (m/s2, positiva hacia arriba)
@@ -90,9 +97,30 @@ class WaveDirection:
     NCH = 5             # up, aN, aE, sN, sE
     MIN_HM0 = 0.05      # m; por debajo la dirección se marca como no confiable
     MIN_R1 = 0.30       # concentración direccional mínima para dirección confiable
+    # Parámetros espectrales de altura/período (1.6)
+    # El límite inferior de integración se adapta al pico: flo = max(FMIN,
+    # FLO_FACTOR * fp). Evita que el ruido de baja frecuencia (que la doble
+    # integración amplifica como 1/f^4) infle Hm0 y los períodos.
+    FLO_FACTOR = 0.5
+    # Corrección hidrodinámica de la altura espectral (1.0 = ninguna). El
+    # cruce por cero usa 1.20 porque parte del módulo de la aceleración; acá
+    # se usa la aceleración vertical verdadera (AHRS), así que en principio
+    # no hace falta. Ajustar solo con una referencia en campo.
+    HM0_CORR = 1.0
 
-    def __init__(self, magdec=0.0):
+    def __init__(self, magdec=0.0, cfg=None):
         self.magdec = magdec
+        # 1.6: valores desde config.py (si se pasa cfg); si no, los de la clase
+        if cfg is not None:
+            self.FS_IN = 1000.0 / cfg.SAMPLE_INTERVAL_MS
+            self.DEC = max(1, int(round(self.FS_IN / 5.0)))   # siempre ~5 Hz
+            self.NFFT = cfg.SPEC_NFFT
+            self.FMIN = cfg.SPEC_FMIN
+            self.FMAX = cfg.SPEC_FMAX
+            self.FLO_FACTOR = cfg.SPEC_FLO_FACTOR
+            self.HM0_CORR = cfg.HM0_CORR
+            self.MIN_HM0 = cfg.DIR_MIN_HM0
+            self.MIN_R1 = cfg.DIR_MIN_R1
         self.fs = self.FS_IN / self.DEC
         n = self.NFFT
         self.df = self.fs / n
@@ -105,6 +133,16 @@ class WaveDirection:
         for v in self.win:
             w2 += v * v
         self.psd_scale = 2.0 / (self.fs * w2)
+        # Factor por bin para pasar de aceleración a elevación:
+        # 1 / ((2 pi f)^4 |H(f)|^2), con H la respuesta del diezmador (promedio
+        # de DEC muestras), que atenúa algo las frecuencias altas.
+        self.to_elev = array('f', [0.0] * self.nb)
+        for b in range(self.nb):
+            f = (self.k0 + b) * self.df
+            w = 2 * math.pi * f
+            x = math.pi * f / self.FS_IN
+            h = math.sin(self.DEC * x) / (self.DEC * math.sin(x))
+            self.to_elev[b] = 1.0 / (w * w * w * w * h * h)
         # Diezmador
         self.acc = [0.0] * self.NCH
         self.nacc = 0
@@ -273,18 +311,16 @@ class WaveDirection:
         nb, k0, df = self.nb, self.k0, self.df
         res = {'nseg': self.nseg, 'Hm0': 0.0, 'Tp': 0.0, 'Dp': -1.0, 'Dm': -1.0,
                'spread': -1.0, 'r1': 0.0, 'K': 0.0, 'Dp_slope': -1.0,
-               'r1_slope': 0.0, 'Q': 9, 'dropped': self.segs_dropped}
+               'r1_slope': 0.0, 'Q': 9, 'dropped': self.segs_dropped,
+               'Tm01': 0.0, 'Tm02': 0.0, 'Te': 0.0, 'm0': 0.0, 'flo': 0.0}
         if self.nseg == 0:
             self.last = res
             return res
         sc = self.psd_scale / self.nseg
-        # Espectro de elevación E(f) = S_acc / (2 pi f)^4
+        # Espectro de elevación E(f) = S_acc / ((2 pi f)^4 |H|^2)  [m2/Hz]
         Ef = [0.0] * nb
-        m0 = 0.0
         for b in range(nb):
-            w = 2 * math.pi * (k0 + b) * df
-            Ef[b] = self.Szz[b] * sc / (w * w * w * w)
-            m0 += Ef[b] * df
+            Ef[b] = self.Szz[b] * sc * self.to_elev[b]
         # Pico con suavizado de 3 bins
         best, kp = -1.0, 0
         for b in range(nb):
@@ -304,8 +340,32 @@ class WaveDirection:
                 off = 0.5 * (y0 - y2) / d
                 if -0.5 <= off <= 0.5:
                     fpk = (k0 + kp + off) * df
-        res['Hm0'] = 4.0 * math.sqrt(m0) if m0 > 0 else 0.0
         res['Tp'] = 1.0 / fpk if fpk > 0 else 0.0
+
+        # Momentos espectrales en la banda [flo, FMAX]
+        flo = self.FMIN
+        if self.FLO_FACTOR * fpk > flo:
+            flo = self.FLO_FACTOR * fpk
+        mm1 = m0 = m1 = m2 = 0.0
+        for b in range(nb):
+            f = (k0 + b) * df
+            if f < flo:
+                continue
+            e = Ef[b] * df
+            mm1 += e / f
+            m0 += e
+            m1 += e * f
+            m2 += e * f * f
+        c = self.HM0_CORR
+        res['m0'] = m0 * c * c
+        res['flo'] = flo
+        if m0 > 0:
+            res['Hm0'] = 4.0 * math.sqrt(m0) * c
+            res['Te'] = mm1 / m0
+            if m1 > 0:
+                res['Tm01'] = m0 / m1
+            if m2 > 0:
+                res['Tm02'] = math.sqrt(m0 / m2)
 
         # Sumas en la banda de pico (kp-1..kp+1) y en toda la banda
         def bsum(arr, lo, hi):
