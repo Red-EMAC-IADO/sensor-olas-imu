@@ -1,0 +1,26 @@
+# Calibraciones propias de cada placa: no se suben
+*.bin
+compass_config*.bin
+compass_cal*.bin
+gyro_bias.json
+
+# Credenciales locales (Wi-Fi, servidores)
+config_local.py
+secrets*
+*.env
+
+# Python
+__pycache__/
+*.pyc
+
+# Datos que genera el servidor
+server/equipos/
+server/datos/
+*.log
+
+# KiCad: respaldos y caché locales
+*-backups/
+fp-info-cache
+*.lck
+.history/
+*.kicad_prl
