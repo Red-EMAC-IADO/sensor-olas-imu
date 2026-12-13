@@ -11,11 +11,11 @@ olas simuladas e inyecta fallas.
   - que las líneas de la SD se escriben desde el lazo principal (service),
   - que las salidas analógicas no cambian cuando se descarta un período.
 
-Uso: python3 tests/test_robustez.py "<carpeta 1.7>"   (requiere numpy)
+Uso: python3 tests/test_robustez.py firmware   (requiere numpy)
 """
 import sys, os, io, time, tempfile
 fw = os.path.abspath(sys.argv[1])
-HERE = os.path.join(fw, 'tests')
+HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, 'shim'))
 sys.path.insert(0, fw)
@@ -136,3 +136,4 @@ check('AVISO I2C' in out and 'AVISO muestreo' in out, "avisos por consola de I2C
 for ok, msg in checks:
     print(("OK    " if ok else "FALLA ") + msg)
 print("\nTODO OK" if all(ok for ok, _ in checks) else "\nHAY FALLAS")
+sys.exit(0 if all(ok for ok, _ in checks) else 1)

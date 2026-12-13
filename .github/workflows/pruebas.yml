@@ -1,0 +1,49 @@
+name: Pruebas del firmware
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  simulador:
+    name: Simulador, robustez, configuración y olas
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # trae las etiquetas para comparar con v1.4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar numpy
+        run: pip install numpy
+
+      - name: Configuración (config.py)
+        run: python3 tests/test_config.py firmware
+
+      - name: Robustez (fallas de I2C, SD y muestreo)
+        run: python3 tests/test_robustez.py firmware
+
+      - name: Estado ($STAT, memoria, SD, arranque sin sensores)
+        run: python3 tests/test_estado.py firmware
+
+      - name: Altura y períodos de olas (Hm0, Tp, Tm01, Tm02, Te)
+        run: python3 tests/compare_hs.py firmware | tee resultados_hs.txt
+
+      - name: Dirección de olas comparada con la versión 1.4
+        run: |
+          mkdir -p /tmp/fw14
+          git archive v1.4 firmware | tar -x -C /tmp/fw14
+          python3 tests/compare.py /tmp/fw14/firmware firmware | tee resultados_direccion.txt
+
+      - name: Guardar resultados
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultados-simulacion
+          path: resultados_*.txt

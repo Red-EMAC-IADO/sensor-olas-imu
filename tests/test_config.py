@@ -57,3 +57,4 @@ check('valores inválidos -> se usan los por defecto sin colgarse', len(o['WSTS'
 o = run({'WIFI_ENABLE': True})
 check('WIFI_ENABLE en placa sin radio -> sigue funcionando', len(o['WSTS']) == 1)
 print('\nTODO OK' if ok else '\nHAY FALLAS')
+sys.exit(0 if ok else 1)

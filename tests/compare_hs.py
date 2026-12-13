@@ -42,3 +42,10 @@ for k, kt, lab in (('Hm0', 'Hm0_t', 'Hm0 espectral'), ('Tp', 'Tp_t', 'Tp'), ('Tm
                    ('Tm02', 'Tm02_t', 'Tm02'), ('Te', 'Te_t', 'Te'),
                    ('H13', 'Hm0_t', 'H1/3 cruce por cero vs Hm0'), ('T13', 'Tp_t', 'T1/3 cruce por cero vs Tp')):
     a, b = err(k, kt); print('  {:30s} {:+6.1f} / {:5.1f}'.format(lab, a, b))
+
+# Control para las pruebas automáticas: Hm0 espectral dentro de ±6 % RMS
+_, hm0_rms = err('Hm0', 'Hm0_t')
+if not rows or hm0_rms > 6.0:
+    print('\nFALLA: error RMS de Hm0 {:.1f} % (máximo 6 %)'.format(hm0_rms))
+    sys.exit(1)
+print('\nOK: error RMS de Hm0 {:.1f} %'.format(hm0_rms))

@@ -9,11 +9,11 @@ simulado):
   E. Arranque sin MPU6050: rumbo y viento siguen; sin olas; si el sensor
      aparece, se reinicia la placa.
 
-Uso: python3 tests/test_estado.py "<carpeta 1.7>"   (requiere numpy)
+Uso: python3 tests/test_estado.py firmware   (requiere numpy)
 """
 import sys, os, io, time, tempfile, importlib
 fw = os.path.abspath(sys.argv[1])
-HERE = os.path.join(fw, 'tests')
+HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, 'shim'))
 sys.path.insert(0, fw)
@@ -162,3 +162,4 @@ check(machine.STATE['reset'], "sin MPU: al aparecer el sensor se reinicia la pla
 for ok, msg in checks:
     print(("OK    " if ok else "FALLA ") + msg)
 print("\nTODO OK" if all(ok for ok, _ in checks) else "\nHAY FALLAS")
+sys.exit(0 if all(ok for ok, _ in checks) else 1)
