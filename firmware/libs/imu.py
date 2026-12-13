@@ -1,4 +1,4 @@
-# EMAC IMU 1.6 (beta IA)
+# EMAC IMU 1.7
 # Basado en 1.4 (beta SD). Cambios:
 #   - 1.6: todos los parámetros ajustables se leen de config.py
 #     (libs/settings.py). Acá quedan solo los pines, que son de hardware.
@@ -15,6 +15,8 @@ from machine import Pin, I2C, PWM, Timer, ADC, WDT  # type: ignore
 from time import sleep, ticks_ms, ticks_us, ticks_diff
 import math
 import json
+import gc
+import machine  # type: ignore
 from libs.settings import cfg, show
 from libs.accelerometer_gyro import AccelerometerGyro
 from libs.compass import Compass
@@ -58,6 +60,10 @@ class IMU:
 
         i2c_compass = I2C(0, sda=Pin(16), scl=Pin(17), freq=self.I2C_FREQ)
         self.compass = Compass(i2c_compass, cfg)
+        # 1.7: arranque degradado si falta un sensor
+        self.mpu_ok = self.accelerometer_gyro.mpu_ok
+        self.compass_ok = self.compass.ok
+        self.accelerometer_gyro.dir_valid = self.compass_ok
 
         self.ahrs = Mahony(cfg)
         self.gyro_sum = [0.0, 0.0, 0.0]
@@ -112,6 +118,22 @@ class IMU:
         self.prev_raw = [None, None]
         self.last_good = [None, None]
         self.first_sample = True
+        # 1.7: estado del equipo, memoria y sensores faltantes
+        self.VERSION = "1.7"
+        self.SEND_STAT = cfg.SEND_STAT
+        self.STAT_MS = int(cfg.STATUS_PERIOD_MIN * 60000)
+        self.t_stat = None
+        self.max_us = 0
+        self.overruns = 0
+        self.t_gc = ticks_ms()
+        self.gc_max_us = 0
+        self.t_sensor_retry = ticks_ms()
+        self.NO_MAG = (0.0, 0.0, 0.0, 0.0)
+        self.reset_cause = self._reset_cause()
+        print("EMAC IMU {} | último reinicio: {} | MPU6050: {} | compás: {} | SD: {}".format(
+            self.VERSION, self.reset_cause, "ok" if self.mpu_ok else "NO",
+            "ok" if self.compass_ok else "NO",
+            "ok" if self.accelerometer_gyro.has_sd_card else "no"))
 
         self.wind_dir_input = ADC(28)
 
@@ -228,12 +250,42 @@ class IMU:
         except Exception as e:
             self.recover_msg = "{}: no se pudo reiniciar ({!r})".format(name, e)
 
+    @staticmethod
+    def _reset_cause():
+        try:
+            rc = machine.reset_cause()
+        except Exception:
+            return "desconocido"
+        for name, text in (("PWRON_RESET", "ENCENDIDO"), ("WDT_RESET", "WATCHDOG"),
+                           ("HARD_RESET", "RESET"), ("SOFT_RESET", "SOFT")):
+            if rc == getattr(machine, name, None):
+                return text
+        return str(rc)
+
+    def _sample_compass_only(self):
+        """1.7: sin MPU6050 solo se mantienen el rumbo (cálculo de 1.4) y el
+        viento corregido. No hay olas ni estadísticos."""
+        self.led.on()
+        if self.compass_ok:
+            wind_dir = ((self.wind_dir_input.read_u16() / self.WIND_FS) * 360 + self.WIND_OFF) % 360
+            cv = self._read(1)
+            cwd, degrees = self.compass.sample(cv, wind_dir, False, None)
+            self.write_counter += 1
+            if self.write_counter >= self.HEAD_EVERY:
+                self.write_counter = 0
+                self.compass.heading_pin.duty_u16(int((degrees / 360) * 65535))
+                self.compass.wind_dir_pin.duty_u16(int((cwd / 360) * 65535))
+        self.led.off()
+
     def _sample(self):
+        if not self.mpu_ok:
+            self._sample_compass_only()
+            return
         t0 = ticks_us()
         self.led.on()
 
         av = self._read(0)     # (ax,ay,az,am,as,gx,gy,gz)
-        cv = self._read(1)     # (mx,my,mz,md)
+        cv = self._read(1) if self.compass_ok else self.NO_MAG     # (mx,my,mz,md)
         wind_dir = ((self.wind_dir_input.read_u16() / self.WIND_FS) * 360 + self.WIND_OFF) % 360
 
         now_us = ticks_us()
@@ -269,6 +321,10 @@ class IMU:
         g = (av[5] * DEG2RAD, av[6] * DEG2RAD, av[7] * DEG2RAD)
         gF, gR, gD = self._map(g, self.ACC_MAP)
         mF, mR, mD = self._map(cv, self.MAG_MAP)
+        if not self.compass_ok:
+            # Sin compás: campo ficticio fijo hacia el FRENTE. El AHRS queda
+            # referido a la boya (rumbo 0): las alturas siguen siendo válidas.
+            mF, mR, mD = 1.0, 0.0, 0.5
 
         self.ahrs.update(gF, gR, gD, fF, fR, fD, mF, mR, mD, dt)
         if self.GB_SAVE and self.GB_UPD_MS > 0 and self.gyro_cal_done and \
@@ -315,12 +371,17 @@ class IMU:
         self.write_counter += 1
         if self.write_counter >= self.HEAD_EVERY:
             self.write_counter = 0
-            self.compass.heading_pin.duty_u16(int((degrees / 360) * 65535))
-            self.compass.wind_dir_pin.duty_u16(int((cwd / 360) * 65535))
+            if self.compass_ok:
+                self.compass.heading_pin.duty_u16(int((degrees / 360) * 65535))
+                self.compass.wind_dir_pin.duty_u16(int((cwd / 360) * 65535))
 
         self.led.off()
+        el = ticks_diff(ticks_us(), t0)
+        if el > self.max_us:
+            self.max_us = el
+        if el > self.SAMPINTERVAL * 1000:
+            self.overruns += 1
         if self.bench:
-            el = ticks_diff(ticks_us(), t0)
             self.bench_sum += el
             self.bench_n += 1
             if el > self.bench_max:
@@ -336,6 +397,31 @@ class IMU:
         # principal o el muestreo, la placa se reinicia.
         if self.wdt is not None and ticks_diff(now, self.irq_alive) < self.IRQ_ALIVE_MS:
             self.wdt.feed()
+        # 1.7: recolección de memoria controlada, una vez por segundo y en el
+        # lazo principal (cortas y previsibles, en vez de largas y al azar).
+        if ticks_diff(now, self.t_gc) >= 1000:
+            self.t_gc = now
+            t = ticks_us()
+            gc.collect()
+            d = ticks_diff(ticks_us(), t)
+            if d > self.gc_max_us:
+                self.gc_max_us = d
+        # 1.7: trama de estado
+        if self.SEND_STAT:
+            if self.t_stat is None:
+                due = ticks_diff(now, self.T_BOOT) >= self.GYRO_CAL_MS + 5000
+            else:
+                due = ticks_diff(now, self.t_stat) >= self.STAT_MS
+            if due:
+                self.t_stat = now
+                self._emit_status()
+        # 1.7: si falta un sensor, se lo busca cada 60 s; si aparece, se
+        # reinicia la placa para arrancar limpio (salidas en 0, calibraciones).
+        if (not self.mpu_ok or not self.compass_ok) and ticks_diff(now, self.t_sensor_retry) >= 60000:
+            self.t_sensor_retry = now
+            if self._missing_sensor_found():
+                print("Sensor detectado: se reinicia la placa.")
+                machine.reset()
         # Avisos (como mucho uno cada 10 s)
         if ticks_diff(now, self.t_msg) > 10000:
             if self.irq_errors != self.irq_err_shown:
@@ -394,6 +480,51 @@ class IMU:
                 self.rej_cv = 0
         self.last_cv = cv
         return av, cv
+
+    def _missing_sensor_found(self):
+        for ok, bus, sda, scl in ((self.mpu_ok, 1, 14, 15), (self.compass_ok, 0, 16, 17)):
+            if ok:
+                continue
+            try:
+                if I2C(bus, sda=Pin(sda), scl=Pin(scl), freq=self.I2C_FREQ).scan():
+                    return True
+            except Exception:
+                pass
+        return False
+
+    def _status_line(self):
+        ag = self.accelerometer_gyro
+        try:
+            temp = "{:.1f}".format(ag.accelerometer.read_temperature()) if self.mpu_ok else "-1"
+        except Exception:
+            temp = "-1"
+        return "\t".join([
+            "{:.0f}".format(ticks_ms() / 1000),
+            self.VERSION,
+            self.reset_cause,
+            "{:.0f}".format(ticks_diff(ticks_ms(), self.T_BOOT) / 1000),
+            "1" if self.mpu_ok else "0",
+            "1" if self.compass_ok else "0",
+            "1" if (ag.has_sd_card and ag.sd_ok) else "0",
+            str(self.irq_errors),
+            str(self.i2c_errors),
+            str(self.i2c_recoveries),
+            str(ag.lost_total + ag.lost_samples),
+            str(ag.stats_discarded),
+            str(ag.sd_errors),
+            str(ag.sd_dropped),
+            str(getattr(gc, 'mem_free', lambda: -1)()),
+            str(self.max_us),
+            str(self.overruns),
+            str(self.gc_max_us),
+            temp])
+
+    def _emit_status(self):
+        ag = self.accelerometer_gyro
+        sd = ag.fnamestats if (ag.has_sd_card and self.cfg.SD_LOG_STATS) else None
+        ag.emit("$STAT", self._status_line(), sd)
+        self.max_us = 0
+        self.gc_max_us = 0
 
     def change_orientation_debug(self):
         self.debug_orientation = not self.debug_orientation
@@ -478,6 +609,9 @@ class IMU:
 
     def show_config(self):
         show(self.cfg)
+        print("EMAC IMU {} | último reinicio: {} | MPU6050: {} | compás: {} | memoria libre: {} bytes".format(
+            self.VERSION, self.reset_cause, "ok" if self.mpu_ok else "NO",
+            "ok" if self.compass_ok else "NO", getattr(gc, "mem_free", lambda: -1)()))
         print("Giróscopo: error de cero {:.2f} {:.2f} {:.2f} °/s ({})".format(
             self.gyro_bias[0], self.gyro_bias[1], self.gyro_bias[2], self.gyro_bias_src))
         print(self.wifi.status())

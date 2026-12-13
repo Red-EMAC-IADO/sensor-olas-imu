@@ -1,4 +1,4 @@
-# EMAC IMU 1.6 (beta IA)
+# EMAC IMU 1.7
 # Carga de la configuración (config.py en la raíz de la Pico).
 # Si config.py falta, o le falta un parámetro, o tiene un valor fuera de
 # rango, se usa el valor por defecto y se avisa por consola.
@@ -17,6 +17,7 @@ DEFAULTS = {
     'HEADING_OUT_PERIOD_MS': 1000,
     # 4. Salidas digitales
     'SEND_HT': True, 'SEND_WSTS': True, 'SEND_WDIR': True, 'SEND_WSPC': True,
+    'SEND_STAT': True, 'STATUS_PERIOD_MIN': 60,
     'USB_PRINT': True, 'UART_ENABLE': True, 'UART_BAUD': 9600,
     'SD_ENABLE': True, 'SD_LOG_HT': True, 'SD_LOG_STATS': True,
     # 5. Wi-Fi
@@ -42,7 +43,7 @@ RANGES = {
     'SAMPLE_INTERVAL_MS': (10, 100), 'STARTUP_TEST_S': (0, 30), 'STARTUP_SETTLE_S': (10, 120),
     'GYRO_STILL_DPS': (0.5, 10), 'GYRO_BIAS_UPDATE_MIN': (0, 1440),
     'WATCHDOG_TIMEOUT_MS': (1000, 8388),
-    'STATS_PERIOD_S': (60, 3600), 'STATS_MAX_LOST_PCT': (0.0, 100.0), 'MIN_WAVE_HEIGHT_M': (0.0, 5.0), 'MAX_WAVE_HEIGHT_M': (0.5, 30.0),
+    'STATS_PERIOD_S': (60, 3600), 'STATUS_PERIOD_MIN': (1, 1440), 'STATS_MAX_LOST_PCT': (0.0, 100.0), 'MIN_WAVE_HEIGHT_M': (0.0, 5.0), 'MAX_WAVE_HEIGHT_M': (0.5, 30.0),
     'MIN_WAVE_PERIOD_S': (0.5, 10.0), 'MAX_WAVE_PERIOD_S': (5.0, 60.0), 'WAVE_HEIGHT_CORR': (0.5, 2.0),
     'WAVE_BUFFER': (10, 300), 'MIN_WAVES_FOR_STATS': (3, 300), 'DHPF_COEF': (0.95, 0.9999),
     'MOVING_AVG_N': (1, 50),

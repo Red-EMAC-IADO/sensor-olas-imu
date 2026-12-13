@@ -1,6 +1,6 @@
 """Valida la altura y los períodos espectrales de 1.6 contra los valores
 verdaderos del mar simulado, y los compara con el cruce por cero.
-Uso: python3 compare_hs.py <carpeta_1.6>"""
+Uso: python3 compare_hs.py <carpeta_1.7>"""
 import sys, os, json, subprocess, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)

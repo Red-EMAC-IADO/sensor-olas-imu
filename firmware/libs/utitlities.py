@@ -94,21 +94,43 @@ def check_mount_sd():
             return True  # SD card is now mounted, but folder didn't exist and has been created
 
 
-def save_data(data, path: str):
+def save_data(data, path: str) -> bool:
     try:
         with open(path, 'a') as f:
             f.write(data  + "\n")
+        return True
     except Exception as e:
         print("ERROR: saving data!", e)
+        return False
 
 def get_file_name(new_file: bool = True) -> str:
+    """1.7: número siguiente al más alto existente (HT-data-NNN / WS-data-NNN).
+    Antes se contaban los archivos: si se borraba uno, se podía volver a
+    escribir sobre un archivo viejo."""
+    n = -1
     try:
-        files_number = len(uos.listdir("/sd/data"))
-    except:
-        files_number = 0
-       
-    files_number = max(files_number, 0)
-    return make_file_name(files_number)
+        for f in uos.listdir("/sd/data"):
+            if (f.startswith("HT-data-") or f.startswith("WS-data-")) and f.endswith(".txt"):
+                try:
+                    n = max(n, int(f[8:-4]))
+                except ValueError:
+                    pass
+    except Exception:
+        pass
+    return make_file_name(n + 1)
+
+def remount_sd() -> bool:
+    """1.7: desmonta y vuelve a montar la tarjeta (después de una falla)."""
+    global sd
+    try:
+        uos.umount('/sd')
+    except Exception:
+        pass
+    sd = None
+    try:
+        return check_mount_sd()
+    except Exception:
+        return False
 
 def make_file_name(number: int) -> str:
     file_name = str(number)

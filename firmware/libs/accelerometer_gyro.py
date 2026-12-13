@@ -1,4 +1,4 @@
-# EMAC IMU 1.6 (beta IA)
+# EMAC IMU 1.7
 # 1.6: parámetros en config.py; salidas centralizadas en emit() (USB, UART,
 #      SD, Wi-Fi) habilitables por trama.
 # 1.6: se agrega la trama $WSPC con altura y períodos espectrales (Hm0, Tp,
@@ -151,13 +151,20 @@ class AccelerometerGyro():
         self.SPECTRAL_WARMUP_MS = int(cfg.SPEC_WARMUP_S * 1000)
         self.STATS_PERIOD_S = cfg.STATS_PERIOD_S
 
-        # Acelerometer
-        address_accelerometer = i2c.scan()[0]
-        self.accelerometer = MPU6050(i2c, address_accelerometer)
-        self.accelerometer.wake()
-        self.accelerometer.write_accel_range(0)
-        self.accelerometer.write_gyro_range(0)
-        self.accelerometer.write_lpf_range(cfg.MPU_DLPF)
+        # Acelerometer (1.7: si no está, se sigue sin medir olas)
+        self.mpu_ok = False
+        try:
+            address_accelerometer = i2c.scan()[0]
+            self.accelerometer = MPU6050(i2c, address_accelerometer)
+            self.accelerometer.wake()
+            self.accelerometer.write_accel_range(0)
+            self.accelerometer.write_gyro_range(0)
+            self.accelerometer.write_lpf_range(cfg.MPU_DLPF)
+            self.mpu_ok = True
+        except Exception as e:
+            self.accelerometer = MPU6050(i2c, 0x68)
+            print("ERROR: no se detecta el MPU6050 ({!r}). Sin medición de olas; "
+                  "se reintenta cada 60 s.".format(e))
         self.ax_off, self.ay_off, self.az_off = cfg.ACC_OFFSET
         # Bias del giróscopo (°/s), se estima durante la estabilización
         self.gx_off, self.gy_off, self.gz_off = 0.0, 0.0, 0.0
@@ -170,7 +177,7 @@ class AccelerometerGyro():
 
         if cfg.UART_ENABLE:
             self.uart_1 = create_serial_uart(baud=cfg.UART_BAUD)
-            self.uart_1.write("EMAC IMU Sensor Ready (1.6 beta IA). \n")
+            self.uart_1.write("EMAC IMU Sensor Ready (1.7). \n")
             print(self.uart_1)
         else:
             self.uart_1 = None
@@ -222,6 +229,12 @@ class AccelerometerGyro():
         self.MAX_LOST_PCT = cfg.STATS_MAX_LOST_PCT
         self.EXPECTED = cfg.STATS_PERIOD_S * 1000 / cfg.SAMPLE_INTERVAL_MS
         self.stats_discarded = 0
+        self.lost_total = 0
+        # 1.7: direcciones válidas solo con compás; estado de la SD
+        self.dir_valid = True
+        self.sd_ok = True
+        self.sd_errors = 0
+        self.t_sd_retry = 0
 
         self.simulate_mode = cfg.SIM_MODE
         self.debug_accelerometer = False
@@ -253,27 +266,48 @@ class AccelerometerGyro():
             self._sd(sd_path, text if tag == "$HT" else tag + "\t" + text)
 
     def _sd(self, path, line):
-        """Encola una línea para la SD (no escribe: se llama desde la interrupción)."""
+        """Encola una línea para la SD (no escribe: se llama desde la interrupción).
+        Se guarda el tipo de archivo (0 = HT, 1 = WS) y no el nombre, porque el
+        nombre puede cambiar si hay que remontar la tarjeta."""
         q = self.sd_queue
         if len(q) >= 200:
             q.pop(0)
             self.sd_dropped += 1
-        q.append((path, line))
+        q.append((0 if path == self.fnamedata else 1, line))
 
     def flush_sd(self):
-        """Escribe en la SD lo encolado. Solo desde el lazo principal."""
+        """Escribe en la SD lo encolado. Solo desde el lazo principal.
+        1.7: si falla, las líneas vuelven a la cola y se reintenta remontar la
+        tarjeta cada 60 s (con archivos nuevos)."""
         if not self.sd_queue:
             return
+        if not self.sd_ok:
+            if ticks_diff(ticks_ms(), self.t_sd_retry) < 60000:
+                return
+            self.t_sd_retry = ticks_ms()
+            if not remount_sd():
+                return
+            self.fnamedata = get_file_name()
+            self.fnamestats = self.fnamedata.replace("HT-data", "WS-data")
+            self.sd_ok = True
+            print("SD: tarjeta remontada. Archivos nuevos:", self.fnamedata, self.fnamestats)
         q = self.sd_queue
         self.sd_queue = []
-        by_path = {}
-        for path, line in q:
-            if path in by_path:
-                by_path[path].append(line)
-            else:
-                by_path[path] = [line]
-        for path in by_path:
-            save_data(data="\n".join(by_path[path]), path=path)
+        groups = ([], [])
+        for kind, line in q:
+            groups[kind].append(line)
+        for kind in (0, 1):
+            if not groups[kind]:
+                continue
+            path = self.fnamedata if kind == 0 else self.fnamestats
+            if not save_data(data="\n".join(groups[kind]), path=path):
+                self.sd_errors += 1
+                self.sd_ok = False
+                self.t_sd_retry = ticks_ms()
+                pend = [(k2, l) for k2 in (0, 1) if k2 >= kind for l in groups[k2]]
+                self.sd_queue = (pend + self.sd_queue)[-200:]
+                print("SD: error de escritura; se reintenta montar la tarjeta cada 60 s.")
+                return
 
     ####
     def get_accel(self) -> tuple:
@@ -361,7 +395,7 @@ class AccelerometerGyro():
                                    str(self.nw),
                                    "{:.2f}".format(self.wheight),
                                    "{:.2f}".format(self.wperiod / 1000),
-                                   "{:.0f}".format(self.wave_dir_instantaneous)
+                                   "{:.0f}".format(self.wave_dir_instantaneous if self.dir_valid else -1)
                                    ])
                 if self.cfg.SEND_HT:
                     self.emit("$HT", HTsts,
@@ -379,6 +413,7 @@ class AccelerometerGyro():
             self.pending_stats = (ticks_ms(), n, self.hs[:n], self.ts[:n],
                                   self.wcn[:n], self.wce[:n], self.heading,
                                   self.lost_samples)
+            self.lost_total += self.lost_samples
             self.lost_samples = 0
             self.reset_vectors()
             self.nw = 0
@@ -481,6 +516,12 @@ class AccelerometerGyro():
                 t_ms / 1000, lost, lost_pct, self.MAX_LOST_PCT))
             return
 
+        # 1.7: sin compás las direcciones no son válidas (quedan relativas a
+        # la boya): se informan como -1 y OUT2 no se actualiza.
+        if not self.dir_valid:
+            wd13 = wd10 = wdmode = -1
+            sp['Dp'] = sp['Dm'] = sp['Dp_slope'] = -1
+
         WSTS = "\t".join(["{:.0f}".format(t_ms / 1000),
                           "{:.2f}".format(h13sh),
                           "{:.2f}".format(t13sh),
@@ -550,7 +591,8 @@ class AccelerometerGyro():
             hh, tt = h13sh, t13sh
         self.wave_h.duty_u16(max(min(int(hh * self.METERS_TO_BIN), 65535), 0))
         self.wave_t.duty_u16(max(min(int(tt * self.SECONDS_TO_BIN), 65535), 0))
-        self.wave_dir_out.duty_u16(max(min(int((wdir_out % 360) / 360 * 65535), 65535), 0))
+        if self.dir_valid:
+            self.wave_dir_out.duty_u16(max(min(int((wdir_out % 360) / 360 * 65535), 65535), 0))
         if self.cfg.USB_PRINT:
             print("Heading:", heading, "Wave dir (abs):", wdir_out,
                   "Dp:", sp['Dp'], "Q:", sp['Q'])

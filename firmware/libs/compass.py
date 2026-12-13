@@ -105,9 +105,16 @@ class Compass():
         if cfg is not None:
             self.FC = cfg.COMPASS_FC
 
-        # Compass
-        address_compass = i2c.scan()[0]
-        self.compass = QMC5883L(i2c, address_compass)
+        # Compass (1.7: si no está, se sigue sin compás)
+        self.ok = False
+        try:
+            address_compass = i2c.scan()[0]
+            self.compass = QMC5883L(i2c, address_compass)
+            self.ok = True
+        except Exception as e:
+            self.compass = None
+            print("ERROR: no se detecta el compás ({!r}). Sin rumbo ni direcciones; "
+                  "se reintenta cada 60 s.".format(e))
 
         self.compass_config = self.read_compass_config()
         self.compass_scale = self.read_compass_scale()
@@ -152,7 +159,8 @@ class Compass():
 
     def reinit(self, i2c):
         """1.6: vuelve a configurar el QMC5883L después de recuperar el bus."""
-        self.compass = QMC5883L(i2c, self.compass.address)
+        addr = self.compass.address if self.compass is not None else 0x0D
+        self.compass = QMC5883L(i2c, addr)
 
     def get_compass(self):
         x, y, z = self.compass.read()

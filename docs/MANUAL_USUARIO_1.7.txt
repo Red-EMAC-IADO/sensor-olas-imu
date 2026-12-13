@@ -1,16 +1,28 @@
 ===============================================================================
   IMU-3070-DA  -  SENSOR INERCIAL DE OLEAJE Y COMPÁS (Red EMAC, IADO)
-  MANUAL DE USUARIO  -  FIRMWARE 1.6 (beta IA)  -  Diciembre 2026
+  MANUAL DE USUARIO  -  FIRMWARE 1.7  -  Diciembre 2026
 ===============================================================================
 
 Este manual explica cómo instalar el firmware, montar el sensor en la boya,
 ponerlo en marcha, calibrar el compás, leer los datos y cambiar la
-configuración básica. El detalle técnico de los métodos está en README_1.6.md.
-La hoja de datos del hardware (conexionado, dimensiones) es el manual
+configuración básica. Cada parámetro está explicado además dentro de
+config.py. La hoja de datos del hardware (conexionado, dimensiones) es el manual
 IMU-3070-DA_Manual.pdf (carpeta datasheet).
 
-ESTADO: versión beta. Probada en simulación y en banco (placa quieta). Falta
-validarla en campo. Antes de instalar, hacer la verificación de la sección 8.
+ESTADO: probada en simulación (con fallas forzadas de sensores, SD y
+muestreo) y en banco con la placa quieta. La medición de altura por cruce por
+cero está validada en campo (Nogueira et al., HardwareX 22, 2025, firmware
+1.3/1.4); la dirección y los parámetros espectrales todavía no. Antes de
+instalar, hacer la verificación de la sección 8.
+
+NOVEDADES DE 1.7 (respecto de 1.6)
+  - Trama de estado $STAT: causa del último reinicio, sensores presentes,
+    errores, memoria libre, tiempos y temperatura (secciones 11.7 y 12.1).
+  - Recolección de memoria controlada para funcionar meses sin reiniciar.
+  - SD: los archivos nuevos siempre toman el número siguiente al más alto y
+    la tarjeta se remonta sola si falla (sección 11.6).
+  - Si falta un sensor al encender, el equipo arranca igual con lo que tiene
+    y lo vuelve a buscar cada 60 s (sección 6.1).
 
 
 CONTENIDO
@@ -59,18 +71,19 @@ Se copian a la Pico (a la raíz, "/"):
 
   main.py                 Programa principal y comandos de consola
   config.py               TODA la configuración (lo único que se edita)
-  compass_config.bin      Calibración del compás heredada de 1.4 (ver nota)
   libs/                   Carpeta con los módulos:
       imu.py  ahrs.py  accelerometer_gyro.py  compass.py  wave_direction.py
       settings.py  wifi_link.py  sdcard.py  utitlities.py
       (respetar los nombres exactos, incluido "utitlities.py")
 
 Opcional en la Pico (no hace falta para funcionar):
-  MANUAL_USUARIO_1.6.txt  Este manual
-  README_1.6.md           Documentación técnica
+  MANUAL_USUARIO_1.7.txt  Este manual
 
 Los crea el firmware en la Pico (NO copiarlos de otra placa):
-  compass_cal15.bin       Calibración del compás de esta placa (comando CC)
+  compass_config.bin      Calibración del compás de esta placa: offsets
+                          (comando CC)
+  compass_cal15.bin       Calibración del compás de esta placa: escala de
+                          cada eje (comando CC)
   gyro_bias.json          Error de cero del giróscopo (solo si
                           GYRO_BIAS_SAVE = True)
 
@@ -78,8 +91,9 @@ Quedan solo en la PC:
   tests/                  Simulador y pruebas
   server/                 Programa receptor de datos por Wi-Fi (sección 13)
 
-NOTA: la calibración del compás es propia de cada placa y de su montaje. Al
-actualizar el firmware de una placa que ya está calibrada, NO sobrescribir su
+NOTA: la calibración del compás es propia de cada placa y de su montaje, por
+eso no viene con el firmware. En una placa nueva hay que hacer CC (sección 7).
+Al actualizar el firmware de una placa que ya está calibrada, NO borrar su
 compass_cal15.bin ni su compass_config.bin.
 
 
@@ -112,9 +126,8 @@ Se necesita:
   2. Si el programa ya está corriendo, apretar Detener (Ctrl+F2) para tener
      el indicador >>>.
   3. Ver > Archivos. Arriba está la PC y abajo la Pico.
-  4. En la PC, ir a la carpeta "1.6 (beta IA)", seleccionar main.py,
-     config.py, la carpeta libs (y compass_config.bin si es una placa nueva),
-     clic derecho > "Subir a /".
+  4. En la PC, ir a la carpeta "1.7", seleccionar main.py, config.py y la
+     carpeta libs, clic derecho > "Subir a /".
   5. Reiniciar con Ctrl+D (o desconectar y volver a conectar). main.py
      arranca solo en cada encendido.
 
@@ -128,7 +141,9 @@ Se necesita:
         SD card has been mounted.          (o "Error mounting SDcard." si
                                             no hay tarjeta: sigue andando)
         New Filename: sd/data/HT-data-000.txt
-  Por la UART sale "EMAC IMU Sensor Ready (1.6 beta IA).".
+        EMAC IMU 1.7 | último reinicio: ENCENDIDO | MPU6050: ok | compás: ok | SD: ok
+  Por la UART sale "EMAC IMU Sensor Ready (1.7).".
+  Si en la línea "EMAC IMU 1.7" algún sensor dice NO, revisar la sección 6.1.
   Si aparece "CONFIG AVISO: ...", hay un error en config.py (sección 12).
   Escribir CF y Enter: muestra la configuración que está usando.
 
@@ -221,13 +236,29 @@ unos 30 s en llegar al valor nuevo. Es normal.
         # ESTADÍSTICO DESCARTADO t=1770 s: 500 muestras perdidas (1.7 %, ...)
     Ejemplo: la calibración del compás (CC) detiene el muestreo 30 s, así
     que el período en que se hace se descarta. Es lo esperado.
+  - Si falta un sensor al encender (desconectado o dañado), el equipo
+    arranca igual y lo avisa ("ERROR: no se detecta ..."):
+      * sin compás: altura y período siguen siendo válidos; el rumbo y todas
+        las direcciones salen como -1 y OUT0, OUT1 y OUT2 quedan en 0 V;
+      * sin MPU6050: no hay olas ni estadísticos; el rumbo (cálculo de 1.4)
+        y el viento corregido siguen saliendo por OUT0 y OUT1.
+    Cada 60 s se vuelve a buscar el sensor. Si aparece, la placa se reinicia
+    sola para arrancar limpia (las salidas vuelven a 0 V).
+  - Una vez por segundo se libera la memoria que ya no se usa, en el
+    programa principal y no durante el muestreo. Así el equipo puede
+    funcionar meses sin quedarse sin memoria. La memoria libre se ve en $STAT
+    y con CF.
+  - La trama $STAT (sección 11.7) deja registrada cada puesta en marcha con
+    la causa del reinicio (ENCENDIDO o WATCHDOG) y, cada hora, el estado
+    del equipo.
 
 
 -------------------------------------------------------------------------------
 7. CALIBRACIÓN DEL COMPÁS
 -------------------------------------------------------------------------------
 Corrige el magnetismo propio de la placa, la caja y la estructura. Hacerla:
-  - al poner en servicio una placa nueva,
+  - al poner en servicio una placa nueva (OBLIGATORIA: sin calibración el
+    rumbo y las direcciones salen mal),
   - al cambiar la caja, el soporte o algo metálico cercano,
   - si el rumbo no coincide con una brújula.
 
@@ -239,7 +270,7 @@ Pasos:
   4. Durante 30 segundos, girar el sensor despacio en TODAS las orientaciones:
      vueltas completas alrededor de los tres ejes, o "ochos" en el aire. Cada
      cara tiene que apuntar alguna vez hacia arriba, abajo, norte, sur, este y
-     oeste. En 1.6 se calcula también la escala de cada eje, así que es
+     oeste. Desde 1.5 se calcula también la escala de cada eje, así que es
      importante cubrir todas las posiciones, no solo girar en horizontal.
   5. Al terminar imprime máximos, mínimos y offsets, y guarda la calibración
      en compass_cal15.bin. El sensor vuelve a medir solo.
@@ -277,7 +308,9 @@ alrededor de 5000 y max_us por debajo de 20000.
 
 Si el paso 1 da una inclinación de más de 90°, o si 2 a 5 dan al revés, la
 orientación de los ejes no coincide con la placa: corregir ACC_MAP / MAG_MAP
-(config.py, sección 7). Es un ajuste técnico; ver README_1.6.md, sección 6.
+(config.py, sección 7). Es un ajuste técnico: cada fila dice qué eje del
+sensor (0 = x, 1 = y, 2 = z) y con qué signo corresponde a FRENTE, DERECHA y
+ABAJO; ver los comentarios en config.py.
 
 
 -------------------------------------------------------------------------------
@@ -351,7 +384,8 @@ empiezan con #) con el nombre y la unidad de cada columna. Las tramas de datos
 -------------------------------------------------------------------------------
 Las tramas salen por USB, por UART y por Wi-Fi (si está activo). Cada campo
 va separado por tabulación. Las que salen se eligen con SEND_HT, SEND_WSTS,
-SEND_WDIR y SEND_WSPC. t = segundos desde el encendido. -1 = no calculable.
+SEND_WDIR, SEND_WSPC y SEND_STAT. t = segundos desde el encendido.
+-1 = no calculable.
 
 11.1  $HT  - una línea por ola
   $HT  t  n  H  T  Dir
@@ -402,10 +436,41 @@ SEND_WDIR y SEND_WSPC. t = segundos desde el encendido. -1 = no calculable.
   y período valen con H_FULL_SCALE_M = 10 y T_FULL_SCALE_S = 50.
 
 11.6  Tarjeta microSD
-  Un archivo nuevo por encendido, en /sd/data/:
+  Un par de archivos nuevo por encendido, en /sd/data/:
     HT-data-xxx.txt   olas individuales ($HT)
-    WS-data-xxx.txt   estadísticos ($WSTS, $WDIR, $WSPC)
+    WS-data-xxx.txt   estadísticos ($WSTS, $WDIR, $WSPC) y estado ($STAT)
+  xxx es el número siguiente al más alto que haya en la tarjeta: aunque se
+  borren archivos, nunca se escribe sobre uno viejo.
+  Si la tarjeta falla en operación ("SD: error de escritura"), las líneas
+  quedan en espera (hasta 200) y cada 60 s se intenta remontarla; si se
+  logra, se sigue en archivos nuevos ("SD: tarjeta remontada").
   Sin tarjeta el sensor funciona igual.
+
+11.7  $STAT - estado del equipo
+  Sale al terminar la estabilización del arranque (~35 s, así queda
+  registrado cada reinicio) y después cada STATUS_PERIOD_MIN minutos (60).
+  $STAT t  versión  reinicio  encendido_s  MPU  compás  SD  err_muestreo
+        err_I2C  recup_I2C  perdidas  descartados  err_SD  SD_perdidas
+        mem_libre  max_us  excesos  gc_max_us  temp
+    versión        versión del firmware (1.7)
+    reinicio       causa del último reinicio: ENCENDIDO (alimentación),
+                   WATCHDOG (el programa se colgó), RESET, SOFT
+    encendido_s    segundos desde el arranque del programa
+    MPU, compás, SD   1 = funcionando, 0 = falta o falla
+    err_muestreo   errores dentro del muestreo (desde el arranque)
+    err_I2C        lecturas fallidas de los sensores
+    recup_I2C      veces que se reinició el bus I2C
+    perdidas       muestras perdidas desde el arranque
+    descartados    períodos de estadísticos descartados
+    err_SD         fallas de escritura en la tarjeta
+    SD_perdidas    líneas que no se pudieron guardar (cola llena)
+    mem_libre      memoria libre [bytes]; si baja sostenidamente, avisar
+    max_us         tiempo máximo de un muestreo desde la $STAT anterior
+                   [µs]; debe quedar por debajo de 20000
+    excesos        muestreos que tardaron más de 20 ms (desde el arranque)
+    gc_max_us      tiempo máximo de la limpieza de memoria [µs]
+    temp           temperatura del MPU6050 [°C] (de la placa, no del agua)
+  En operación normal todos los contadores quedan en 0 o casi.
 
 
 -------------------------------------------------------------------------------
@@ -436,7 +501,9 @@ valor por defecto y avisa con "CONFIG AVISO: ..." al arrancar.
                            1 = tercio de olas más altas.
   H_FULL_SCALE_M = 10.0    Altura que corresponde a 3,3 V (10 o 5 m).
   T_FULL_SCALE_S = 50.0    Período que corresponde a 3,3 V.
-  SEND_HT, SEND_WSTS, SEND_WDIR, SEND_WSPC   True/False: qué tramas salen.
+  SEND_HT, SEND_WSTS, SEND_WDIR, SEND_WSPC, SEND_STAT
+                           True/False: qué tramas salen.
+  STATUS_PERIOD_MIN = 60   Cada cuánto sale $STAT [min].
   UART_ENABLE / UART_BAUD  Puerto serie y velocidad (9600 por defecto).
   SD_ENABLE, SD_LOG_HT, SD_LOG_STATS          Qué se graba en la tarjeta.
   WATCHDOG_ENABLE = False  Reinicia la placa si el programa se cuelga
@@ -466,7 +533,8 @@ valor por defecto y avisa con "CONFIG AVISO: ..." al arrancar.
                            la verificación de la sección 8 falla.
   ACC_OFFSET               Offsets del acelerómetro de cada unidad.
   AHRS_KP, AHRS_KI, AHRS_KM, SPEC_..., GLITCH_..., MPU_DLPF
-                           Ajustes del procesamiento. Ver README_1.6.md.
+                           Ajustes del procesamiento. Ver los comentarios
+                           en config.py.
   SIM_MODE                 Suma una ola falsa para pruebas. NUNCA True en
                            campo.
 
@@ -536,6 +604,19 @@ Aparece "# ESTADÍSTICO DESCARTADO" o falta un período de estadísticos
     operación, revisar con CF los errores de I2C y de muestreo, y el
     cableado y la alimentación de la placa.
 
+Al encender aparece "ERROR: no se detecta el MPU6050" o "... el compás"
+  - El sensor no responde: revisar el módulo, sus soldaduras y el cable.
+    El equipo sigue funcionando con lo que tiene (sección 6.1) y, si el
+    sensor vuelve a aparecer, se reinicia solo.
+
+Aparece "SD: error de escritura"
+  - Tarjeta llena, dañada o mal insertada. Las líneas quedan en espera y se
+    intenta remontar cada 60 s. Cambiar la tarjeta con el equipo apagado.
+
+$STAT dice "WATCHDOG" en el campo de reinicio
+  - El programa se colgó y el watchdog lo reinició. Si se repite, revisar
+    los contadores de $STAT y avisar con esos datos.
+
 Aparece "AVISO I2C" seguido
   - Cable o conector del MPU6050 o del compás flojo, ruido en la
     alimentación o módulo dañado. El firmware se recupera solo, pero la causa
@@ -573,5 +654,5 @@ Después de cargar el firmware "no mide"
   [ ] Anotar la configuración usada (CF) junto con los datos de campo.
 
 ===============================================================================
-  IADO (CONICET-UNS) - Red EMAC.  Documento del firmware 1.6 (beta IA).
+  IADO (CONICET-UNS) - Red EMAC.  Documento del firmware 1.7.
 ===============================================================================

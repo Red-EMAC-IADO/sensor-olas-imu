@@ -1,4 +1,4 @@
-"""Prueba de robustez de 1.6 en la PC: corre el firmware sin modificar sobre
+"""Prueba de robustez de 1.6/1.7 en la PC: corre el firmware sin modificar sobre
 olas simuladas e inyecta fallas.
 
   Período 1 (0-590 s):     limpio                         -> se publica
@@ -11,7 +11,7 @@ olas simuladas e inyecta fallas.
   - que las líneas de la SD se escriben desde el lazo principal (service),
   - que las salidas analógicas no cambian cuando se descarta un período.
 
-Uso: python3 tests/test_robustez.py "<carpeta 1.6>"   (requiere numpy)
+Uso: python3 tests/test_robustez.py "<carpeta 1.7>"   (requiere numpy)
 """
 import sys, os, io, time, tempfile
 fw = os.path.abspath(sys.argv[1])

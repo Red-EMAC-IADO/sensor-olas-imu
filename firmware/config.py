@@ -1,5 +1,5 @@
 # =============================================================================
-#  EMAC IMU 1.6 (beta IA) - ARCHIVO DE CONFIGURACIÓN
+#  EMAC IMU 1.7 - ARCHIVO DE CONFIGURACIÓN
 # =============================================================================
 #
 #  Acá están TODOS los parámetros que cambian el comportamiento del sensor.
@@ -164,11 +164,19 @@ HEADING_OUT_PERIOD_MS = 1000
 #   $WSTS estadísticos por cruce por cero (formato de 1.4, direcciones absolutas)
 #   $WDIR dirección espectral y calidad
 #   $WSPC altura y períodos espectrales (Hm0, Tp, Tm01, Tm02, Te)
+#   $STAT estado del equipo (1.7): causa del último reinicio, sensores
+#         presentes, errores, memoria libre, tiempos y temperatura
 # Opciones: True / False para cada una.
 SEND_HT = True
 SEND_WSTS = True
 SEND_WDIR = True
 SEND_WSPC = True
+SEND_STAT = True
+
+# Cada cuánto se emite $STAT [min]. La primera sale al terminar la
+# estabilización del arranque (sirve para registrar cada reinicio).
+# Opciones: 1 a 1440.
+STATUS_PERIOD_MIN = 60
 
 # Imprimir las tramas por la consola USB (Thonny).  True / False.
 USB_PRINT = True
@@ -180,7 +188,10 @@ UART_BAUD = 9600
 
 # Registro en tarjeta microSD.
 #   SD_LOG_HT:    olas individuales en HT-data-xxx.txt (como 1.4)
-#   SD_LOG_STATS: $WSTS, $WDIR, $WSPC en WS-data-xxx.txt
+#   SD_LOG_STATS: $WSTS, $WDIR, $WSPC y $STAT en WS-data-xxx.txt
+# Cada arranque crea un par de archivos nuevo, con el número siguiente al más
+# alto que haya en la tarjeta. Si la tarjeta falla en medio de la operación,
+# las líneas quedan en espera (hasta 200) y se intenta remontarla cada 60 s.
 # Opciones: True / False.  Si no hay tarjeta, se sigue funcionando sin SD.
 SD_ENABLE = True
 SD_LOG_HT = True

@@ -1,6 +1,6 @@
 """Verifica que el firmware respeta config.py (corre en la PC, requiere numpy).
 Copia el firmware a una carpeta temporal, cambia parámetros y corre una serie
-simulada corta. Uso: python3 test_config.py <carpeta_1.6>"""
+simulada corta. Uso: python3 test_config.py <carpeta_1.7>"""
 import sys, os, json, shutil, subprocess, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
