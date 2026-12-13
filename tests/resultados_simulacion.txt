@@ -1,0 +1,39 @@
+  ! 1.4 se colgó en base0 ['1180 s: TypeError("unsupported operand type(s) for *: \'NoneType\' and \'float\'")', '1180 s: TypeError("unsupported operand type(s) for *: \'NoneType\' and \'float\'")']
+base0           real   340 | 1.4 OUT2   259 ( -81)  moda   124 (+144) | 1.5 Dp   340 (  +0) Dm   -0 1/3   -2 pend   +1 | Hm0 0.83 Tp 5.1 r1 0.92 K 0.96 Q 0
+base0           real   340 | 1.4 OUT2   nan (+nan)  moda   nan (+nan) | 1.5 Dp   339 (  -1) Dm   -1 1/3   -2 pend   -1 | Hm0 0.80 Tp 5.0 r1 0.91 K 0.98 Q 0
+base1           real   225 | 1.4 OUT2   325 (+100)  moda   167 ( -58) | 1.5 Dp   225 (  -0) Dm   -1 1/3   -1 pend   +0 | Hm0 0.74 Tp 5.0 r1 0.87 K 1.02 Q 0
+base1           real   225 | 1.4 OUT2   158 ( -67)  moda   270 ( +45) | 1.5 Dp   228 (  +3) Dm   -1 1/3   -1 pend   +3 | Hm0 0.80 Tp 4.8 r1 0.90 K 0.97 Q 0
+base2           real   246 | 1.4 OUT2   142 (-104)  moda   120 (-126) | 1.5 Dp   251 (  +5) Dm   +4 1/3   +2 pend   +5 | Hm0 0.90 Tp 4.9 r1 0.94 K 1.00 Q 0
+base2           real   246 | 1.4 OUT2   199 ( -47)  moda   109 (-137) | 1.5 Dp   246 (  -0) Dm   +2 1/3   +2 pend   +0 | Hm0 0.89 Tp 4.7 r1 0.94 K 0.99 Q 0
+base3           real   322 | 1.4 OUT2   196 (-126)  moda   286 ( -36) | 1.5 Dp   313 (  -9) Dm   -8 1/3   -7 pend   -9 | Hm0 0.77 Tp 4.7 r1 0.90 K 0.98 Q 0
+base3           real   322 | 1.4 OUT2   120 (+158)  moda   143 (-179) | 1.5 Dp   311 ( -11) Dm  -10 1/3   -8 pend  -11 | Hm0 0.81 Tp 4.7 r1 0.90 K 0.95 Q 0
+base4           real   208 | 1.4 OUT2   345 (+137)  moda   142 ( -66) | 1.5 Dp   207 (  -1) Dm   +1 1/3   +2 pend   -1 | Hm0 0.85 Tp 5.3 r1 0.94 K 1.03 Q 0
+base4           real   208 | 1.4 OUT2   254 ( +46)  moda   119 ( -89) | 1.5 Dp   206 (  -2) Dm   +0 1/3   +2 pend   -2 | Hm0 0.87 Tp 5.1 r1 0.95 K 1.05 Q 0
+base5           real   279 | 1.4 OUT2   211 ( -68)  moda   279 (  -0) | 1.5 Dp   282 (  +3) Dm   -0 1/3   -3 pend   +3 | Hm0 0.92 Tp 4.7 r1 0.93 K 1.03 Q 0
+base5           real   279 | 1.4 OUT2   137 (-142)  moda   160 (-119) | 1.5 Dp   278 (  -1) Dm   -1 1/3   -2 pend   -2 | Hm0 0.90 Tp 5.0 r1 0.93 K 1.02 Q 0
+  ! 1.4 se colgó en base6 ['590 s: TypeError("unsupported operand type(s) for *: \'NoneType\' and \'float\'")', '590 s: TypeError("unsupported operand type(s) for *: \'NoneType\' and \'float\'")']
+base6           real   300 | 1.4 OUT2   nan (+nan)  moda   nan (+nan) | 1.5 Dp   307 (  +7) Dm   +5 1/3   +4 pend   +7 | Hm0 0.97 Tp 5.1 r1 0.95 K 0.99 Q 0
+base6           real   300 | 1.4 OUT2   nan (+nan)  moda   nan (+nan) | 1.5 Dp   305 (  +5) Dm   +4 1/3   +1 pend   +5 | Hm0 0.99 Tp 5.1 r1 0.96 K 0.99 Q 0
+base7           real    81 | 1.4 OUT2   284 (-157)  moda   149 ( +68) | 1.5 Dp    75 (  -6) Dm   -4 1/3   +2 pend   -5 | Hm0 0.97 Tp 4.7 r1 0.90 K 0.96 Q 0
+base7           real    81 | 1.4 OUT2   171 ( +90)  moda   261 (-180) | 1.5 Dp    74 (  -7) Dm   -3 1/3   +1 pend   -7 | Hm0 1.01 Tp 5.0 r1 0.92 K 0.97 Q 0
+poca_pendiente  real   200 | 1.4 OUT2   170 ( -30)  moda   170 ( -30) | 1.5 Dp   202 (  +2) Dm   +1 1/3   +0 pend   +2 | Hm0 0.79 Tp 5.1 r1 0.86 K 1.04 Q 0
+poca_pendiente  real   200 | 1.4 OUT2   335 (+135)  moda   155 ( -45) | 1.5 Dp   202 (  +2) Dm   +1 1/3   -0 pend   +3 | Hm0 0.83 Tp 5.1 r1 0.89 K 1.01 Q 0
+sin_pendiente   real    45 | 1.4 OUT2   257 (-148)  moda    32 ( -13) | 1.5 Dp    36 (  -9) Dm   -5 1/3   +1 pend  -92 | Hm0 0.80 Tp 5.1 r1 0.91 K 1.06 Q 0
+sin_pendiente   real    45 | 1.4 OUT2    35 ( -10)  moda    35 ( -10) | 1.5 Dp    34 ( -11) Dm   -6 1/3   +2 pend -158 | Hm0 0.79 Tp 5.1 r1 0.92 K 1.07 Q 0
+rolido_fuerte   real   300 | 1.4 OUT2   100 (+160)  moda   122 (-178) | 1.5 Dp   298 (  -2) Dm   +0 1/3   -2 pend   -1 | Hm0 0.93 Tp 5.0 r1 0.90 K 1.02 Q 0
+rolido_fuerte   real   300 | 1.4 OUT2    74 (+134)  moda   254 ( -46) | 1.5 Dp   295 (  -5) Dm   -3 1/3   -4 pend   -5 | Hm0 0.93 Tp 5.1 r1 0.89 K 1.02 Q 0
+gira_mucho      real    90 | 1.4 OUT2   319 (-131)  moda   319 (-131) | 1.5 Dp    88 (  -2) Dm   -1 1/3   +3 pend   -2 | Hm0 0.73 Tp 4.7 r1 0.92 K 0.99 Q 0
+gira_mucho      real    90 | 1.4 OUT2    86 (  -4)  moda   108 ( +18) | 1.5 Dp    86 (  -4) Dm   -2 1/3   +4 pend   -3 | Hm0 0.71 Tp 4.7 r1 0.92 K 1.02 Q 0
+ola_corta       real   250 | 1.4 OUT2   176 ( -74)  moda   288 ( +38) | 1.5 Dp   258 (  +8) Dm   +5 1/3   +1 pend   +9 | Hm0 0.40 Tp 3.0 r1 0.92 K 1.01 Q 0
+ola_corta       real   250 | 1.4 OUT2   113 (-137)  moda   113 (-137) | 1.5 Dp   257 (  +7) Dm   +4 1/3   +5 pend   +7 | Hm0 0.37 Tp 3.0 r1 0.90 K 1.00 Q 0
+mar_abierto     real   160 | 1.4 OUT2   165 (  +5)  moda   322 (+162) | 1.5 Dp   156 (  -4) Dm   -1 1/3   +4 pend   -3 | Hm0 1.61 Tp 8.5 r1 0.80 K 0.89 Q 0
+mar_abierto     real   160 | 1.4 OUT2   141 ( -19)  moda   141 ( -19) | 1.5 Dp   152 (  -8) Dm   -4 1/3   -0 pend   -9 | Hm0 1.61 Tp 8.5 r1 0.78 K 0.88 Q 0
+
+Error (RMS / medio absoluto) en grados:
+  1.4 salida OUT2 (1/3 + rumbo)     105.7 /   92.3
+  1.4 moda absoluta                 101.8 /   83.1
+  1.5 Dp espectral (pico)             5.5 /    4.4
+  1.5 Dm espectral (media)            3.7 /    2.8
+  1.5 por ola, tercio mayor           3.1 /    2.5
+  1.5 Dp por pendientes              34.9 /   12.6
+Ventanas donde 1.4 tiró excepción (calc_mode vacío): ['base0', 'base6']

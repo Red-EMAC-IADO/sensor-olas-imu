@@ -88,6 +88,13 @@ class QMC5883L:
 
 
 # COMPASS -------------------------------------------------------
+# 1.5 (beta IA): se agregan
+#   - corrección de hierro blando simple (escala por eje) además del offset,
+#     guardada en compass_cal15.bin (el compass_config.bin de 1.4 se sigue
+#     leyendo y escribiendo por compatibilidad);
+#   - sample() acepta el rumbo ya compensado por inclinación (lo calcula el
+#     AHRS en imu.py). Si no se lo pasa, usa el cálculo de 1.4.
+#   - I2C a 400 kHz (se configura en imu.py).
 class Compass():
     # FC = const(0.02)
     # FC = const(0.05)
@@ -100,6 +107,7 @@ class Compass():
         self.compass = QMC5883L(i2c, address_compass)
 
         self.compass_config = self.read_compass_config()
+        self.compass_scale = self.read_compass_scale()
         self.mxf, self.myf, self.mzf, self.mdf = [0, 0, 0, 0]
 
         self.debug_compass = False
@@ -111,15 +119,18 @@ class Compass():
         self.wind_dir_pin = PWM(Pin(1), freq=50000, duty_u16=0)
         #####
 
-    def sample(self, compass_values: tuple, wind_dir: float, verbose_values: bool) -> tuple:
+    def sample(self, compass_values: tuple, wind_dir: float, verbose_values: bool, heading=None) -> tuple:
         x, y, z, md = compass_values
 
         self.mxf = self.mxf + self.FC*(x - self.mxf)
         self.myf = self.myf + self.FC*(y - self.myf)
         self.mzf = self.mzf + self.FC*(z - self.mzf)
         self.mdf = self.mdf + self.FC*(md - self.mdf)
-        degrees = math.degrees(self.compass.heading(self.mxf, self.myf,
-                                                    -self.mzf, self.mdf, 0)) % 360
+        if heading is None:
+            degrees = math.degrees(self.compass.heading(self.mxf, self.myf,
+                                                        -self.mzf, self.mdf, 0)) % 360
+        else:
+            degrees = heading % 360
         cwd = self.wind_dir_heading_correction(wind_dir, degrees)
 
         # Display debug tab-separated values
@@ -139,9 +150,9 @@ class Compass():
     def get_compass(self):
         x, y, z = self.compass.read()
         
-        x -= self.compass_config[0]
-        y -= self.compass_config[1]
-        z -= self.compass_config[2]
+        x = (x - self.compass_config[0]) * self.compass_scale[0]
+        y = (y - self.compass_config[1]) * self.compass_scale[1]
+        z = (z - self.compass_config[2]) * self.compass_scale[2]
         
         md = math.sqrt(x*x + y*y + z*z)
         
@@ -159,6 +170,7 @@ class Compass():
         print("Calibrating Compass...")
 
         self.compass_config = [0, 0, 0, 0]
+        self.compass_scale = [1.0, 1.0, 1.0]
         #while ticks_diff(ticks_ms(), start_time) < 30000:
         while ticks_diff(ticks_ms(), start_time) < 30000:
             x, y, z, _ = self.get_compass()
@@ -190,8 +202,16 @@ class Compass():
         print(self.compass_config[1], end="\t")
         print(self.compass_config[2], end='\n\n\n')
 
+        # Escala por eje (hierro blando simplificado): iguala los semiejes
+        r = [(mxmg[i] - mimg[i]) / 2 for i in range(3)]
+        if min(r) > 0:
+            ravg = (r[0] + r[1] + r[2]) / 3
+            self.compass_scale = [ravg / r[i] for i in range(3)]
+        print("Scale:", self.compass_scale)
+
         # write Bias to EEProm-165.14	117.76
         self.save_compass_config(self.compass_config)
+        self.save_compass_scale(self.compass_scale)
 
     @staticmethod
     def wind_dir_heading_correction(wd: float, hd: float) -> float:
@@ -208,6 +228,23 @@ class Compass():
             return config
         except:
             return [0, 0, 0, 0]
+
+    @staticmethod
+    def read_compass_scale() -> list:
+        try:
+            with open('compass_cal15.bin', 'rb') as cfg:
+                return [unpack('>f', cfg.read(4))[0] for _ in range(3)]
+        except:
+            return [1.0, 1.0, 1.0]
+
+    @staticmethod
+    def save_compass_scale(scale: list) -> None:
+        try:
+            with open('compass_cal15.bin', 'wb') as cfg_file:
+                for v in scale:
+                    cfg_file.write(pack('>f', v))
+        except Exception as e:
+            print(e)
 
     @staticmethod
     def save_compass_config(bias: list[float]) -> None:
