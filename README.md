@@ -72,7 +72,7 @@ La altura significativa por cruce por cero (firmware 1.3/1.4, boya EMAC V3.0,
 Golfo San Matías) fue validada contra WAVERYS: RMSE 0,08 m, R 0,91
 (Nogueira, Vitale et al., *HardwareX* 22 (2025) e00657). La dirección y los
 parámetros espectrales de 1.5 en adelante están probados en simulación y en
-banco, y falta validarlos en campo.
+banco.
 
 ## Licencia
 
