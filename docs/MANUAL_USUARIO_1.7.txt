@@ -142,7 +142,8 @@ Se necesita:
                                             no hay tarjeta: sigue andando)
         New Filename: sd/data/HT-data-000.txt
         EMAC IMU 1.7 | último reinicio: ENCENDIDO | MPU6050: ok | compás: ok | SD: ok
-  Por la UART sale "EMAC IMU Sensor Ready (1.7).".
+  Por la UART sale "EMAC IMU Sensor Ready (1.7)." (con UART_MODE = 'MESH'
+  no sale nada hasta el primer estadístico, sección 11.8).
   Si en la línea "EMAC IMU 1.7" algún sensor dice NO, revisar la sección 6.1.
   Si aparece "CONFIG AVISO: ...", hay un error en config.py (sección 12).
   Escribir CF y Enter: muestra la configuración que está usando.
@@ -168,6 +169,8 @@ Placa IMU v2. Detalle completo en IMU-3070-DA_Manual.pdf, sección 5.
   J6 (batería)  1 +5 V directo, SIN regulador (máximo 5,5 V)   2 GND
   UART          TTL 3,3 V, GP8 = TX, GP9 = RX, 9600 8N1 por defecto.
                 NO conectar directo a RS-232.
+                Para un nodo LoRa Meshtastic: GP8 -> 1 kΩ -> RX del nodo,
+                GND común; RX de la Pico sin conectar (sección 11.8).
 
   - Las salidas analógicas tienen 100 kΩ de impedancia: el datalogger debe
     tener entradas de alta impedancia (10 MΩ o más) o un buffer.
@@ -473,6 +476,24 @@ SEND_WDIR, SEND_WSPC y SEND_STAT. t = segundos desde el encendido.
   En operación normal todos los contadores quedan en 0 o casi.
 
 
+11.8  UART en modo MESH (respaldo por LoRa Meshtastic)
+  Con UART_MODE = 'MESH' la UART manda SOLO una línea por período de
+  estadísticos (cada MESH_EVERY_N períodos), sin aviso de encendido ni $STAT:
+    EMAC01 #12 H1/3 1.32m Hmax 2.41m T1/3 7.2s Tp 9.8s Dir 245
+    #     número de mensaje desde el encendido (si salta, se perdió uno)
+    H1/3, Hmax, T1/3   cruce por cero, iguales a $WSTS
+    Tp    período de pico espectral ("--" si el espectro no es válido)
+    Dir   de dónde vienen las olas [°], la misma que sale por OUT2
+          ("--" sin compás)
+  Un período descartado por muestras perdidas no manda nada. USB, SD y
+  Wi-Fi siguen con todas las tramas. Por consola USB la línea se ve como
+  "$MESH ...".
+  Nodo Meshtastic (Heltec Wireless Tracker, región ANZ): módulo Serial
+  activado, modo TEXTMSG, 9600 baudios, RXD = GPIO 5, TXD = GPIO 6 (sin
+  conectar), timeout 0 (250 ms). Cada línea llega como un mensaje de texto
+  al canal primario del nodo; los barcos la ven en la app Meshtastic.
+
+
 -------------------------------------------------------------------------------
 12. CONFIGURACIÓN BÁSICA (config.py)
 -------------------------------------------------------------------------------
@@ -505,6 +526,11 @@ valor por defecto y avisa con "CONFIG AVISO: ..." al arrancar.
                            True/False: qué tramas salen.
   STATUS_PERIOD_MIN = 60   Cada cuánto sale $STAT [min].
   UART_ENABLE / UART_BAUD  Puerto serie y velocidad (9600 por defecto).
+  UART_MODE = 'FULL'       'FULL' = todas las tramas por la UART;
+                           'MESH' = solo una línea corta por período para
+                           un nodo Meshtastic (sección 11.8).
+  MESH_ID = 'EMAC01'       Nombre de la boya en los mensajes MESH.
+  MESH_EVERY_N = 1         Mensaje MESH cada N períodos (1 = ~10 min).
   SD_ENABLE, SD_LOG_HT, SD_LOG_STATS          Qué se graba en la tarjeta.
   WATCHDOG_ENABLE = False  Reinicia la placa si el programa se cuelga
                            (el muestreo o el lazo principal). Recomendado

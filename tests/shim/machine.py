@@ -49,9 +49,11 @@ class I2C:
         d = self.readfrom_mem(addr, reg, len(buf))
         buf[:] = d
 
+UART_LOG = []
+
 class UART:
     def __init__(self, *a, **k): pass
-    def write(self, s): pass
+    def write(self, s): UART_LOG.append(s)
 
 class SPI:
     MSB = 0

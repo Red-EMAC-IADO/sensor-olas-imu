@@ -175,9 +175,16 @@ class AccelerometerGyro():
         self.wave_h = PWM(Pin(3), freq=50000, duty_u16=0)
         self.wave_t = PWM(Pin(4), freq=50000, duty_u16=0)
 
+        # UART: 'FULL' = todas las tramas; 'MESH' = una línea corta por
+        # período para un nodo LoRa Meshtastic (modo Serial TEXTMSG).
+        self.uart_mesh = cfg.UART_ENABLE and cfg.UART_MODE == 'MESH'
+        self.mesh_id = cfg.MESH_ID[:16]
+        self.mesh_seq = 0      # número de mensaje (para detectar pérdidas)
+        self.mesh_period = 0   # períodos desde el último mensaje
         if cfg.UART_ENABLE:
             self.uart_1 = create_serial_uart(baud=cfg.UART_BAUD)
-            self.uart_1.write("EMAC IMU Sensor Ready (1.7). \n")
+            if not self.uart_mesh:   # en MESH solo salen los estadísticos
+                self.uart_1.write("EMAC IMU Sensor Ready (1.7). \n")
             print(self.uart_1)
         else:
             self.uart_1 = None
@@ -256,7 +263,7 @@ class AccelerometerGyro():
         consola USB, UART, Wi-Fi y (si se indica el archivo) tarjeta SD."""
         if self.cfg.USB_PRINT:
             print(tag, text)
-        if self.uart_1 is not None:
+        if self.uart_1 is not None and not self.uart_mesh:
             self.uart_1.write(tag + '\t')
             self.uart_1.write(text)
             self.uart_1.write('\n')
@@ -264,6 +271,28 @@ class AccelerometerGyro():
             self.wifi.send(tag + '\t' + text)
         if sd_path is not None and self.has_sd_card:
             self._sd(sd_path, text if tag == "$HT" else tag + "\t" + text)
+
+    def mesh_due(self):
+        """True si en este período toca mandar el mensaje MESH."""
+        if not self.uart_mesh or self.uart_1 is None:
+            return False
+        self.mesh_period += 1
+        if self.mesh_period < self.cfg.MESH_EVERY_N:
+            return False
+        self.mesh_period = 0
+        return True
+
+    def mesh_send(self, text):
+        """Una sola línea corta por la UART (el nodo Meshtastic la manda
+        como un mensaje de texto; máximo ~200 bytes por mensaje)."""
+        self.mesh_seq += 1
+        line = "{} #{} {}".format(self.mesh_id, self.mesh_seq, text)[:200]
+        try:
+            self.uart_1.write(line + '\n')
+        except Exception as e:
+            print("# MESH: error de UART", repr(e))
+        if self.cfg.USB_PRINT:
+            print("$MESH", line)
 
     def _sd(self, path, line):
         """Encola una línea para la SD (no escribe: se llama desde la interrupción).
@@ -593,6 +622,11 @@ class AccelerometerGyro():
         self.wave_t.duty_u16(max(min(int(tt * self.SECONDS_TO_BIN), 65535), 0))
         if self.dir_valid:
             self.wave_dir_out.duty_u16(max(min(int((wdir_out % 360) / 360 * 65535), 65535), 0))
+        if self.mesh_due():
+            self.mesh_send("H1/3 {:.2f}m Hmax {:.2f}m T1/3 {:.1f}s Tp {} Dir {}".format(
+                h13sh, hmax, t13sh,
+                "{:.1f}s".format(sp['Tp']) if spec_ok else "--",
+                "{:.0f}".format(wdir_out % 360) if (self.dir_valid and wdir_out >= 0) else "--"))
         if self.cfg.USB_PRINT:
             print("Heading:", heading, "Wave dir (abs):", wdir_out,
                   "Dp:", sp['Dp'], "Q:", sp['Q'])

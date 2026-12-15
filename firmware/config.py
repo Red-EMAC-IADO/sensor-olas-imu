@@ -186,6 +186,26 @@ USB_PRINT = True
 UART_ENABLE = True
 UART_BAUD = 9600
 
+# Qué sale por la UART:
+#   'FULL'  todas las tramas, como en 1.7 ($HT, $WSTS, $WDIR, $WSPC, $STAT).
+#   'MESH'  SOLO una línea corta por período, para un nodo LoRa Meshtastic
+#           (Heltec en modo Serial TEXTMSG), que la reenvía como mensaje de
+#           texto. Ejemplo:
+#           EMAC01 #12 H1/3 1.32m Hmax 2.41m T1/3 7.2s Tp 9.8s Dir 245
+#           Dir = de dónde vienen las olas [°]; "--" = no disponible.
+#           Nada más: ni aviso de encendido ni $STAT. Un período descartado
+#           (muestras perdidas) no manda nada; el número # salta solo si se
+#           pierde un mensaje en el aire.
+# Opciones: 'FULL' / 'MESH'.  USB, SD y Wi-Fi no cambian.
+UART_MODE = 'FULL'
+
+# Nombre de la boya en los mensajes MESH (hasta 16 caracteres).
+MESH_ID = 'EMAC01'
+
+# En modo MESH, mandar un mensaje cada N períodos de estadísticos
+# (1 = cada ~10 min, 3 = cada ~30 min).  Opciones: 1 a 144.
+MESH_EVERY_N = 1
+
 # Registro en tarjeta microSD.
 #   SD_LOG_HT:    olas individuales en HT-data-xxx.txt (como 1.4)
 #   SD_LOG_STATS: $WSTS, $WDIR, $WSPC y $STAT en WS-data-xxx.txt

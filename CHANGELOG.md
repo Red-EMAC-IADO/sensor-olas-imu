@@ -2,6 +2,10 @@
 
 Cada versión tiene su etiqueta Git (`vX.Y`).
 
+## Sin publicar
+- UART en modo MESH (`UART_MODE = 'MESH'`): solo una línea corta con los estadísticos de cada período (`MESH_ID #n H1/3 Hmax T1/3 Tp Dir`), para reenviarla por un nodo LoRa Meshtastic como respaldo. `MESH_ID` y `MESH_EVERY_N` configurables. Por defecto sigue `FULL` (como 1.7).
+- Pruebas: `test_config.py` verifica las dos opciones de la UART.
+
 ## 1.7 · diciembre 2026
 - Trama de estado `$STAT` al arrancar y cada `STATUS_PERIOD_MIN` (60 min): causa del último reinicio, sensores presentes, errores, memoria libre, tiempos y temperatura.
 - Recolección de memoria controlada (cada 1 s) para funcionar meses sin reiniciar.

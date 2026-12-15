@@ -40,5 +40,6 @@ for line in buf.getvalue().splitlines():
     for tag in ('WSTS', 'WDIR', 'WSPC', 'HT'):
         if line.startswith('$' + tag):
             res[tag].append([float(x) for x in line.split()[1:]])
+res['UART'] = ''.join(getattr(machine, 'UART_LOG', []))
 json.dump(res, open(out, 'w'))
 print(fw, 'ok', len(res['WSTS']), 'stats', round(res['cpu_s'], 1), 's')
