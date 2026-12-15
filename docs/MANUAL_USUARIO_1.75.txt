@@ -742,10 +742,7 @@ ida: la boya no recibe nada.
     meshtastic --set serial.enabled true --set serial.mode TEXTMSG \
                --set serial.baud BAUD_9600 --set serial.rxd 5 \
                --set serial.txd 6 --set serial.timeout 0 --set serial.echo false
-    # Posición de la boya por GPS cada 30 min (sirve de alarma si se suelta
-    # del fondeo). Para ahorrar energía: position.gps_mode DISABLED.
-    meshtastic --set position.gps_mode ENABLED \
-               --set position.position_broadcast_secs 1800
+    # GPS y ahorro de energía: ver 16.4.1
 
   Canal: los mensajes salen por el canal PRIMARIO del Heltec.
     a) Dejar el canal por defecto (LongFast): cualquier barco con
@@ -756,9 +753,32 @@ ida: la boya no recibe nada.
        Los barcos agregan el canal escaneando el QR con la app.
   Al terminar, comprobar con:  meshtastic --info
 
-  Para la instalación final se puede apagar el Bluetooth (menos consumo):
+16.4.1  Posición GPS de la boya y ahorro de energía
+  Meshtastic publica la posición del GPS del Heltec por su cuenta, como un
+  paquete aparte (no va dentro del mensaje de olas). Los barcos ven la boya
+  en el mapa de la app con su última posición y la hora: sirve para
+  encontrarla y para seguirla si se suelta del fondeo.
+
+  a) Recomendado: GPS prendido, posición cada 30 min
+    meshtastic --set position.gps_mode ENABLED
+    meshtastic --set position.position_broadcast_secs 1800
+    meshtastic --set position.position_broadcast_smart_enabled true
+    meshtastic --set position.broadcast_smart_minimum_distance 200
+    meshtastic --set position.gps_update_interval 600
+  Publica la posición cada 30 min, y antes si la boya se movió más de
+  200 m (modo "smart"; el borneo normal alrededor del fondeo no lo
+  dispara). El GPS toma posición cada 10 min y entre medio duerme, lo que
+  ahorra consumo. La alarma de fondeo vale más que esos pocos mA.
+
+  b) Máximo ahorro: sin GPS, sin Bluetooth y con la pantalla apagada
+    meshtastic --set position.gps_mode DISABLED
     meshtastic --set bluetooth.enabled false
-  (después se configura solo por USB).
+    meshtastic --set display.screen_on_secs 1
+  OJO: con el Bluetooth apagado la configuración solo se puede cambiar por
+  USB (meshtastic desde la PC). Sin GPS la boya no aparece en el mapa.
+
+  Con a) también se puede apagar el Bluetooth y la pantalla (las dos
+  últimas líneas de b), una vez terminada y probada la configuración.
 
   serial.rxd = 5 y serial.txd = 6 son pines libres del Heltec. NO usar
   19 y 20 (USB), 43 y 44 (consola), 33 a 36 (GPS), 38 a 42 (pantalla) ni
@@ -820,7 +840,7 @@ ida: la boya no recibe nada.
   En la app Meshtastic, en el chat del canal, un mensaje cada ~10 min:
     Boya EMAC01:  EMAC01 #12 H1/3 1.32m Hmax 2.41m T1/3 7.2s Tp 9.8s Dir 245
   con la hora de recepción. Significado de cada campo: sección 11.8. Si el
-  GPS está activo, la boya aparece también en el mapa de la app.
+  GPS está activo, la boya aparece también en el mapa de la app (16.4.1).
   Los mensajes de difusión no tienen confirmación: si un mensaje no llega
   no se reintenta; el número # permite saber que se perdió uno.
 
