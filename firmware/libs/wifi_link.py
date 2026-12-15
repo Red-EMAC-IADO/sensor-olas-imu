@@ -1,4 +1,4 @@
-# EMAC IMU 1.7
+# EMAC IMU 1.75
 # Transmisión de tramas por Wi-Fi (Raspberry Pi Pico W / Pico 2 W).
 #
 # - Se configura en config.py (sección 5). Desactivado por defecto.

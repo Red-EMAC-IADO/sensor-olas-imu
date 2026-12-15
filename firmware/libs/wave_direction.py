@@ -1,4 +1,4 @@
-# EMAC IMU 1.7  -  parámetros en config.py (sección 9)
+# EMAC IMU 1.75  -  parámetros en config.py (sección 9)
 # Dirección de olas por análisis espectral cruzado (método de boya direccional)
 # y, desde 1.6, parámetros espectrales de altura y período:
 #   Hm0 = 4 sqrt(m0)        altura significativa espectral

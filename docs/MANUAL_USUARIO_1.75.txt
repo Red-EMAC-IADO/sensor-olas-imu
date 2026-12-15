@@ -1,6 +1,6 @@
 ===============================================================================
   IMU-3070-DA  -  SENSOR INERCIAL DE OLEAJE Y COMPÁS (Red EMAC, IADO)
-  MANUAL DE USUARIO  -  FIRMWARE 1.7  -  Diciembre 2026
+  MANUAL DE USUARIO  -  FIRMWARE 1.75 (LoRa)  -  Diciembre 2026
 ===============================================================================
 
 Este manual explica cómo instalar el firmware, montar el sensor en la boya,
@@ -14,6 +14,14 @@ muestreo) y en banco con la placa quieta. La medición de altura por cruce por
 cero está validada en campo (Nogueira et al., HardwareX 22, 2025, firmware
 1.3/1.4); la dirección y los parámetros espectrales todavía no. Antes de
 instalar, hacer la verificación de la sección 8.
+
+NOVEDADES DE 1.75 (LoRa) (respecto de 1.7)
+  - La UART puede mandar SOLO los estadísticos de cada período en una línea
+    corta (UART_MODE = 'MESH', así viene en 1.75) para un nodo LoRa
+    Meshtastic que los reenvía a las embarcaciones cercanas, como respaldo
+    si fallan el 4G o el satelital (secciones 11.8 y 16).
+  - Todo lo demás (medición, USB, SD, Wi-Fi, salidas analógicas) es igual
+    a 1.7.
 
 NOVEDADES DE 1.7 (respecto de 1.6)
   - Trama de estado $STAT: causa del último reinicio, sensores presentes,
@@ -42,6 +50,7 @@ CONTENIDO
  13. Wi-Fi y servidor de datos
  14. Problemas frecuentes
  15. Lista rápida de instalación
+ 16. Enlace LoRa Meshtastic de respaldo (Heltec Wireless Tracker)
 
 
 -------------------------------------------------------------------------------
@@ -77,7 +86,7 @@ Se copian a la Pico (a la raíz, "/"):
       (respetar los nombres exactos, incluido "utitlities.py")
 
 Opcional en la Pico (no hace falta para funcionar):
-  MANUAL_USUARIO_1.7.txt  Este manual
+  MANUAL_USUARIO_1.75.txt Este manual
 
 Los crea el firmware en la Pico (NO copiarlos de otra placa):
   compass_config.bin      Calibración del compás de esta placa: offsets
@@ -126,7 +135,7 @@ Se necesita:
   2. Si el programa ya está corriendo, apretar Detener (Ctrl+F2) para tener
      el indicador >>>.
   3. Ver > Archivos. Arriba está la PC y abajo la Pico.
-  4. En la PC, ir a la carpeta "1.7", seleccionar main.py, config.py y la
+  4. En la PC, ir a la carpeta "1.75 (LoRa)", seleccionar main.py, config.py y la
      carpeta libs, clic derecho > "Subir a /".
   5. Reiniciar con Ctrl+D (o desconectar y volver a conectar). main.py
      arranca solo en cada encendido.
@@ -141,9 +150,11 @@ Se necesita:
         SD card has been mounted.          (o "Error mounting SDcard." si
                                             no hay tarjeta: sigue andando)
         New Filename: sd/data/HT-data-000.txt
-        EMAC IMU 1.7 | último reinicio: ENCENDIDO | MPU6050: ok | compás: ok | SD: ok
-  Por la UART sale "EMAC IMU Sensor Ready (1.7).".
-  Si en la línea "EMAC IMU 1.7" algún sensor dice NO, revisar la sección 6.1.
+        EMAC IMU 1.75 | último reinicio: ENCENDIDO | MPU6050: ok | compás: ok | SD: ok
+  Con UART_MODE = 'MESH' (así viene) por la UART no sale nada hasta el
+  primer estadístico (~10 min, sección 11.8). Con 'FULL' sale
+  "EMAC IMU Sensor Ready (1.75).".
+  Si en la línea "EMAC IMU 1.75" algún sensor dice NO, revisar la sección 6.1.
   Si aparece "CONFIG AVISO: ...", hay un error en config.py (sección 12).
   Escribir CF y Enter: muestra la configuración que está usando.
 
@@ -168,6 +179,8 @@ Placa IMU v2. Detalle completo en IMU-3070-DA_Manual.pdf, sección 5.
   J6 (batería)  1 +5 V directo, SIN regulador (máximo 5,5 V)   2 GND
   UART          TTL 3,3 V, GP8 = TX, GP9 = RX, 9600 8N1 por defecto.
                 NO conectar directo a RS-232.
+                Para un nodo LoRa Meshtastic: GP8 -> 1 kΩ -> RX del nodo,
+                GND común; RX de la Pico sin conectar (sección 16).
 
   - Las salidas analógicas tienen 100 kΩ de impedancia: el datalogger debe
     tener entradas de alta impedancia (10 MΩ o más) o un buffer.
@@ -452,7 +465,7 @@ SEND_WDIR, SEND_WSPC y SEND_STAT. t = segundos desde el encendido.
   $STAT t  versión  reinicio  encendido_s  MPU  compás  SD  err_muestreo
         err_I2C  recup_I2C  perdidas  descartados  err_SD  SD_perdidas
         mem_libre  max_us  excesos  gc_max_us  temp
-    versión        versión del firmware (1.7)
+    versión        versión del firmware (1.75)
     reinicio       causa del último reinicio: ENCENDIDO (alimentación),
                    WATCHDOG (el programa se colgó), RESET, SOFT
     encendido_s    segundos desde el arranque del programa
@@ -471,6 +484,21 @@ SEND_WDIR, SEND_WSPC y SEND_STAT. t = segundos desde el encendido.
     gc_max_us      tiempo máximo de la limpieza de memoria [µs]
     temp           temperatura del MPU6050 [°C] (de la placa, no del agua)
   En operación normal todos los contadores quedan en 0 o casi.
+
+
+11.8  UART en modo MESH (respaldo por LoRa Meshtastic)
+  Con UART_MODE = 'MESH' la UART manda SOLO una línea por período de
+  estadísticos (cada MESH_EVERY_N períodos), sin aviso de encendido ni $STAT:
+    EMAC01 #12 H1/3 1.32m Hmax 2.41m T1/3 7.2s Tp 9.8s Dir 245
+    #     número de mensaje desde el encendido (si salta, se perdió uno)
+    H1/3, Hmax, T1/3   cruce por cero, iguales a $WSTS
+    Tp    período de pico espectral ("--" si el espectro no es válido)
+    Dir   de dónde vienen las olas [°], la misma que sale por OUT2
+          ("--" sin compás)
+  Un período descartado por muestras perdidas no manda nada. USB, SD y
+  Wi-Fi siguen con todas las tramas. Por consola USB la línea se ve como
+  "$MESH ...".
+  Conexión y configuración del nodo LoRa: sección 16.
 
 
 -------------------------------------------------------------------------------
@@ -505,6 +533,11 @@ valor por defecto y avisa con "CONFIG AVISO: ..." al arrancar.
                            True/False: qué tramas salen.
   STATUS_PERIOD_MIN = 60   Cada cuánto sale $STAT [min].
   UART_ENABLE / UART_BAUD  Puerto serie y velocidad (9600 por defecto).
+  UART_MODE = 'MESH'       'FULL' = todas las tramas por la UART;
+                           'MESH' = solo una línea corta por período para
+                           un nodo Meshtastic (sección 11.8).
+  MESH_ID = 'EMAC01'       Nombre de la boya en los mensajes MESH.
+  MESH_EVERY_N = 1         Mensaje MESH cada N períodos (1 = ~10 min).
   SD_ENABLE, SD_LOG_HT, SD_LOG_STATS          Qué se graba en la tarjeta.
   WATCHDOG_ENABLE = False  Reinicia la placa si el programa se cuelga
                            (el muestreo o el lazo principal). Recomendado
@@ -652,7 +685,172 @@ Después de cargar el firmware "no mide"
       el datalogger.
   [ ] Tarjeta SD puesta y archivos HT-data / WS-data creándose.
   [ ] Anotar la configuración usada (CF) junto con los datos de campo.
+  [ ] Si se usa el respaldo LoRa: Heltec configurado y probado con un
+      segundo nodo y el celular (sección 16.6).
+
+
+-------------------------------------------------------------------------------
+16. ENLACE LoRa MESHTASTIC DE RESPALDO (HELTEC WIRELESS TRACKER)
+-------------------------------------------------------------------------------
+Idea: si fallan el 4G o el satelital de la boya, un nodo LoRa Meshtastic
+dentro de la boya reenvía los estadísticos de cada 10 min a las embarcaciones
+cercanas que tengan otro nodo Meshtastic y la app en el celular. Es solo de
+ida: la boya no recibe nada.
+
+16.1  Quién configura qué
+  La Pico NO configura el módulo LoRa ni le manda comandos: solo le escribe
+  por la UART una línea de texto por período (sección 11.8). El Heltec, con
+  el firmware Meshtastic y su "módulo Serial" en modo TEXTMSG, toma cada
+  línea que le llega y la manda por radio como un mensaje de texto.
+  Por eso el Heltec se configura UNA VEZ, antes de instalarlo (16.3 y
+  16.4). La configuración queda guardada en el Heltec y no se pierde al
+  cortar la alimentación.
+
+16.2  Equipo
+  - 1 Heltec Wireless Tracker (HTIT-Tracker, ESP32-S3 + SX1262 + GPS
+    UC6580), versión 863-928 MHz (lo dice la caja). En la boya.
+  - 1 nodo Meshtastic por embarcación (puede ser otro Wireless Tracker)
+    + celular con la app Meshtastic (Android o iOS), unidos por Bluetooth.
+  - Antena de 915 MHz. Si la caja de la boya es metálica, la antena va
+    AFUERA: pasamuros SMA + cable corto (RG316, menos de 1 m) desde el
+    conector u.FL marcado "LoRa" del Heltec. Lo más alta posible y lejos de
+    las antenas de 4G y satelital.
+  - Fuente de 5 V para el Heltec, por ejemplo un reductor 12 V -> 5 V de al
+    menos 1 A (ver 16.5).
+
+16.3  Cargar el firmware Meshtastic en el Heltec (una vez)
+  1. Conectar el Heltec a la PC por USB-C.
+  2. Abrir https://flasher.meshtastic.org en Chrome o Edge.
+  3. Dispositivo: "Heltec Wireless Tracker V1.1" (o "V1.0" si la placa
+     dice V1.0). Versión: la última estable. Marcar "Full Erase" la
+     primera vez. Flash.
+  4. Al terminar, la pantalla del Heltec muestra el nombre del nodo.
+
+16.4  Configurar Meshtastic (una vez)
+  Con la app del celular (Bluetooth, PIN que muestra la pantalla) o desde la
+  PC con la línea de comandos (pip install meshtastic). Con el Heltec
+  conectado por USB, los comandos de la PC son:
+
+    # Región Argentina: 915-928 MHz (OBLIGATORIO, sin esto no transmite)
+    meshtastic --set lora.region ANZ
+    # Nombre que verán los barcos (largo y corto, hasta 4 caracteres)
+    meshtastic --set-owner "Boya EMAC01" --set-owner-short "EM01"
+    # Rol: manda sus mensajes pero no retransmite los de otros (ahorra
+    # batería y tiempo de aire)
+    meshtastic --set device.role CLIENT_MUTE
+    # Módulo Serial: lo que entra por el GPIO 5 sale como mensaje de texto
+    meshtastic --set serial.enabled true --set serial.mode TEXTMSG \
+               --set serial.baud BAUD_9600 --set serial.rxd 5 \
+               --set serial.txd 6 --set serial.timeout 0 --set serial.echo false
+    # GPS y ahorro de energía: ver 16.4.1
+
+  Canal: los mensajes salen por el canal PRIMARIO del Heltec.
+    a) Dejar el canal por defecto (LongFast): cualquier barco con
+       Meshtastic los recibe sin configurar nada.
+    b) Canal propio (solo quienes tengan el código QR lo ven):
+         meshtastic --ch-index 0 --ch-set name OLAS-EMAC --ch-set psk random
+         meshtastic --qr      (muestra el QR / enlace para los barcos)
+       Los barcos agregan el canal escaneando el QR con la app.
+  Al terminar, comprobar con:  meshtastic --info
+
+16.4.1  Posición GPS de la boya y ahorro de energía
+  Meshtastic publica la posición del GPS del Heltec por su cuenta, como un
+  paquete aparte (no va dentro del mensaje de olas). Los barcos ven la boya
+  en el mapa de la app con su última posición y la hora: sirve para
+  encontrarla y para seguirla si se suelta del fondeo.
+
+  a) Recomendado: GPS prendido, posición cada 30 min
+    meshtastic --set position.gps_mode ENABLED
+    meshtastic --set position.position_broadcast_secs 1800
+    meshtastic --set position.position_broadcast_smart_enabled true
+    meshtastic --set position.broadcast_smart_minimum_distance 200
+    meshtastic --set position.gps_update_interval 600
+  Publica la posición cada 30 min, y antes si la boya se movió más de
+  200 m (modo "smart"; el borneo normal alrededor del fondeo no lo
+  dispara). El GPS toma posición cada 10 min y entre medio duerme, lo que
+  ahorra consumo. La alarma de fondeo vale más que esos pocos mA.
+
+  b) Máximo ahorro: sin GPS, sin Bluetooth y con la pantalla apagada
+    meshtastic --set position.gps_mode DISABLED
+    meshtastic --set bluetooth.enabled false
+    meshtastic --set display.screen_on_secs 1
+  OJO: con el Bluetooth apagado la configuración solo se puede cambiar por
+  USB (meshtastic desde la PC). Sin GPS la boya no aparece en el mapa.
+
+  Con a) también se puede apagar el Bluetooth y la pantalla (las dos
+  últimas líneas de b), una vez terminada y probada la configuración.
+
+  serial.rxd = 5 y serial.txd = 6 son pines libres del Heltec. NO usar
+  19 y 20 (USB), 43 y 44 (consola), 33 a 36 (GPS), 38 a 42 (pantalla) ni
+  8 a 14 (radio LoRa).
+
+16.5  Conexión Pico -> Heltec
+  Los dos trabajan a 3,3 V: se conectan directo, sin adaptador de niveles.
+
+    Placa IMU / Pico                      Heltec Wireless Tracker
+    ----------------------------------    ---------------------------------
+    GP8 = UART TX (pin 11 de la Pico) --[1 kΩ]--> pin marcado "5" (GPIO 5)
+    GND (pin 13 de la Pico, o J1-2) ------------- pin marcado "GND"
+    GP9 = UART RX (pin 12)                sin conectar
+                                          pin "6" (GPIO 6): sin conectar
+    (fuente 5 V aparte) +5 V ------------> pin marcado "5V" (o USB-C)
+    (fuente 5 V aparte) GND -------------> pin marcado "GND"
+
+  - GP8 es el TX del conector UART de la placa (sección 4). Si no se usa el
+    conector, el pin 11 de la Pico es el mismo.
+  - La resistencia de 1 kΩ en serie evita que una placa alimente a la otra
+    por la línea de datos cuando una de las dos está apagada.
+  - GND común entre la placa IMU, el Heltec y la fuente: obligatorio.
+  - NO unir los 3,3 V de las dos placas. NO usar el pin "Ve" del Heltec
+    (es una salida).
+  - El GPIO 5 y el GPIO 6 están en la tira de pines del lado de los
+    números 18-17-16-15-7-6-5-4.
+  - Alimentación: el Heltec escuchando consume del orden de 40 a 100 mA a
+    5 V (más con pantalla, Bluetooth y GPS prendidos) y unos 120-150 mA
+    durante la transmisión. Medirlo en banco con un medidor USB antes de
+    hacer el balance de energía de la boya. No alimentarlo desde el 5 V de
+    la placa IMU sin verificar que su regulador lo soporte.
+  - En config.py de la Pico: UART_ENABLE = True, UART_BAUD = 9600,
+    UART_MODE = 'MESH', MESH_ID = nombre de la boya. Si se cambia
+    UART_BAUD, poner la misma velocidad en serial.baud del Heltec.
+
+16.6  Prueba en banco (antes de instalar)
+  1. Configurar el segundo nodo (barco) con la misma región ANZ y el mismo
+     canal, y unirlo al celular con la app.
+  2. Con los dos nodos a 1-2 m, en la app del celular, lista de nodos: la
+     boya tiene que aparecer con RSSI de -30 a -60 dBm. Mucho peor indica
+     problema de antena o de banda.
+  3. Prueba del Heltec solo: con un adaptador USB-serie de 3,3 V (TX al
+     GPIO 5, GND común) mandar una línea de texto a 9600 baudios. Tiene que
+     aparecer como un mensaje en el chat del canal del celular.
+  4. Conectar la Pico (16.5), poner MESH_ID y, para no esperar 10 min,
+     STATS_PERIOD_S = 60 solo para la prueba. Cada período tiene que llegar
+     al celular un mensaje como:
+       EMAC01 #3 H1/3 0.00m Hmax 0.00m T1/3 0.0s Tp -- Dir --
+     (con la placa quieta da cero; el número # sube de a uno).
+  5. Con la Pico, comando BT: max_us igual que antes de conectar el Heltec
+     (debajo de 20000). La UART no frena el muestreo.
+  6. Volver STATS_PERIOD_S a 590.
+  7. Prueba de alcance en el agua: con el módulo Range Test de Meshtastic
+     (registra RSSI/SNR y posición) desde una embarcación alejándose de la
+     boya. Esperable: 2 a 5 km con antenas externas a buena altura; menos
+     con la antena dentro de la boya o con mar grande.
+
+16.7  Qué ven las embarcaciones
+  En la app Meshtastic, en el chat del canal, un mensaje cada ~10 min:
+    Boya EMAC01:  EMAC01 #12 H1/3 1.32m Hmax 2.41m T1/3 7.2s Tp 9.8s Dir 245
+  con la hora de recepción. Significado de cada campo: sección 11.8. Si el
+  GPS está activo, la boya aparece también en el mapa de la app (16.4.1).
+  Los mensajes de difusión no tienen confirmación: si un mensaje no llega
+  no se reintenta; el número # permite saber que se perdió uno.
+
+16.8  Legal y uso del canal
+  Región ANZ = banda de 915-928 MHz, la que usa Meshtastic para Argentina.
+  Un mensaje de ~60 caracteres ocupa ~1,3 s de aire cada 10 min (0,2 % del
+  tiempo). Con el canal público LongFast, cada boya agrega un mensaje cada
+  10 min a la red: si hay muchas, conviene el canal propio o
+  MESH_EVERY_N = 2 o 3.
 
 ===============================================================================
-  IADO (CONICET-UNS) - Red EMAC.  Documento del firmware 1.7.
+  IADO (CONICET-UNS) - Red EMAC.  Documento del firmware 1.75 (LoRa).
 ===============================================================================

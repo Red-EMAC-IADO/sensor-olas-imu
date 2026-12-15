@@ -1,5 +1,5 @@
 # =============================================================================
-#  EMAC IMU 1.7 - ARCHIVO DE CONFIGURACIÓN
+#  EMAC IMU 1.75 - ARCHIVO DE CONFIGURACIÓN
 # =============================================================================
 #
 #  Acá están TODOS los parámetros que cambian el comportamiento del sensor.
@@ -102,8 +102,11 @@ MAX_WAVE_PERIOD_S = 40.0
 
 # Factor de compensación hidrodinámica de la altura por cruce por cero.
 # Multiplica cada altura de ola (H, H1/3, H1/10, Hmax).
-# Opciones: 1.0 (sin corrección) a 1.5.  Valor de 1.4: 1.20.
-WAVE_HEIGHT_CORR = 1.20
+# Opciones: 1.0 (sin corrección) a 1.5.  Valor de 1.4: 1.20 (con DHPF_COEF
+# 0.993, validado en campo en el paper). Con DHPF_COEF 0.9958 (desde 14/12/2026)
+# baja a 1.08: en simulación H1/3 pasa de 13 % a 9 % de error RMS. Si volvés
+# DHPF_COEF a 0.993, volvé también este factor a 1.20.
+WAVE_HEIGHT_CORR = 1.08
 
 # Máximo de olas guardadas por período para los estadísticos por cruce por
 # cero (se conservan las últimas). Más olas = más memoria.
@@ -119,7 +122,9 @@ MIN_WAVES_FOR_STATS = 17
 # (aceleración -> velocidad -> posición), a 20 ms. Más cerca de 1 = deja pasar
 # olas más largas pero deriva más.  fc ~ (1 - coef) * 50 / (2 pi) Hz.
 # Opciones: 0.990 a 0.998.  Valor de 1.4: 0.993 (fc ~ 0,056 Hz, ~18 s).
-DHPF_COEF = 0.993
+# Desde 14/12/2026: 0.9958 (fc ~ 0,033 Hz, ~30 s), mide mejor olas de 8-12 s.
+# Va junto con WAVE_HEIGHT_CORR = 1.08.
+DHPF_COEF = 0.9958
 
 # Largo de la media móvil aplicada a la aceleración del cruce por cero.
 # Opciones: 1 (sin media) a 20.  Valor de 1.4: 10.
@@ -137,7 +142,7 @@ MOVING_AVG_N = 10
 #   3 = Hm0 y Tp espectrales
 #   4 = Hm0 y Tm02 espectrales
 # Con 3 o 4, si el espectro no es válido (Q = 3) se usa la opción 1.
-TYPE_AN_OUT = 1
+TYPE_AN_OUT = 3
 
 # Qué dirección sale por OUT2:
 #   0 = dirección de pico espectral Dp (si la calidad Q = 0; si no, la del 1/3)
@@ -185,6 +190,26 @@ USB_PRINT = True
 # UART_BAUD: 1200, 2400, 4800, 9600 (1.4), 19200, 38400, 57600, 115200.
 UART_ENABLE = True
 UART_BAUD = 9600
+
+# Qué sale por la UART:
+#   'FULL'  todas las tramas, como en 1.7 ($HT, $WSTS, $WDIR, $WSPC, $STAT).
+#   'MESH'  SOLO una línea corta por período, para un nodo LoRa Meshtastic
+#           (Heltec en modo Serial TEXTMSG), que la reenvía como mensaje de
+#           texto. Ejemplo:
+#           EMAC01 #12 H1/3 1.32m Hmax 2.41m T1/3 7.2s Tp 9.8s Dir 245
+#           Dir = de dónde vienen las olas [°]; "--" = no disponible.
+#           Nada más: ni aviso de encendido ni $STAT. Un período descartado
+#           (muestras perdidas) no manda nada; el número # salta solo si se
+#           pierde un mensaje en el aire.
+# Opciones: 'FULL' / 'MESH'.  USB, SD y Wi-Fi no cambian.
+UART_MODE = 'MESH'
+
+# Nombre de la boya en los mensajes MESH (hasta 16 caracteres).
+MESH_ID = 'EMAC01'
+
+# En modo MESH, mandar un mensaje cada N períodos de estadísticos
+# (1 = cada ~10 min, 3 = cada ~30 min).  Opciones: 1 a 144.
+MESH_EVERY_N = 1
 
 # Registro en tarjeta microSD.
 #   SD_LOG_HT:    olas individuales en HT-data-xxx.txt (como 1.4)
@@ -351,6 +376,9 @@ SPEC_FMAX = 0.80
 
 # Largo de cada segmento de FFT (muestras a 5 Hz): 128 (25,6 s), 256 (51,2 s,
 # recomendado) o 512 (102,4 s, solo con STATS_PERIOD_S >= 1190).
+# OJO: 512 se probó en la Pico el 14/12/2026 y perdió 1,1-1,4 % de muestras
+# por período (se descartaron los estadísticos): no usar 512 sin revisar antes
+# la memoria temporal del FFT.
 SPEC_NFFT = 256
 
 # Espera tras el arranque antes de empezar el espectro [s], para que el AHRS
