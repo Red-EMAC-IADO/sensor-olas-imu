@@ -1,4 +1,4 @@
-# EMAC IMU 1.7
+# EMAC IMU 1.75
 # Carga de la configuración (config.py en la raíz de la Pico).
 # Si config.py falta, o le falta un parámetro, o tiene un valor fuera de
 # rango, se usa el valor por defecto y se avisa por consola.

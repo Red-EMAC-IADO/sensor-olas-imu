@@ -45,7 +45,9 @@ o = run({'SEND_HT': False, 'SEND_WDIR': False})
 check('SEND_HT/SEND_WDIR = False -> sin $HT ni $WDIR', len(o['HT']) == 0 and len(o['WDIR']) == 0 and len(o['WSTS']) == 1)
 o = run({'WAVE_HEIGHT_CORR': 1.0})
 r = o['WSTS'][0][1] / base['WSTS'][0][1]
-check('WAVE_HEIGHT_CORR 1.20 -> 1.0 escala H1/3 por {:.3f}'.format(r), abs(r - 1 / 1.2) < 0.03)
+import re
+_c0 = float(re.search(r'^WAVE_HEIGHT_CORR\s*=\s*([0-9.]+)', open(os.path.join(fw, 'config.py'), encoding='utf-8').read(), re.M).group(1))
+check('WAVE_HEIGHT_CORR {} -> 1.0 escala H1/3 por {:.3f}'.format(_c0, r), abs(r - 1 / _c0) < 0.03)
 o = run({'HM0_CORR': 1.1})
 r = o['WSPC'][0][1] / base['WSPC'][0][1]
 check('HM0_CORR = 1.1 escala Hm0 por {:.3f}'.format(r), abs(r - 1.1) < 0.02)
@@ -57,7 +59,8 @@ check('valores inválidos -> se usan los por defecto sin colgarse', len(o['WSTS'
 o = run({'WIFI_ENABLE': True})
 check('WIFI_ENABLE en placa sin radio -> sigue funcionando', len(o['WSTS']) == 1)
 # UART en modo FULL (por defecto): salen todas las tramas
-check('UART FULL: salen $HT y $WSTS por la UART', '$HT\t' in base['UART'] and '$WSTS\t' in base['UART'])
+o = run({'UART_MODE': 'FULL'})
+check('UART FULL: salen $HT y $WSTS por la UART', '$HT\t' in o['UART'] and '$WSTS\t' in o['UART'])
 # UART en modo MESH: solo el aviso de encendido y una línea corta por período
 o = run({'UART_MODE': 'MESH', 'MESH_ID': 'BOYA1', 'STATS_PERIOD_S': 290})
 lines = [l for l in o['UART'].split('\n') if l]

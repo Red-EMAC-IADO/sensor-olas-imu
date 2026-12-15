@@ -1,4 +1,4 @@
-# EMAC IMU 1.7
+# EMAC IMU 1.75
 # Basado en 1.4 (beta SD). Cambios:
 #   - 1.6: todos los parámetros ajustables se leen de config.py
 #     (libs/settings.py). Acá quedan solo los pines, que son de hardware.
@@ -119,7 +119,7 @@ class IMU:
         self.last_good = [None, None]
         self.first_sample = True
         # 1.7: estado del equipo, memoria y sensores faltantes
-        self.VERSION = "1.7"
+        self.VERSION = "1.75"
         self.SEND_STAT = cfg.SEND_STAT
         self.STAT_MS = int(cfg.STATUS_PERIOD_MIN * 60000)
         self.t_stat = None

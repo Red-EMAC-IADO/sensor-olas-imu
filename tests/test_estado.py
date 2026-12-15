@@ -106,11 +106,11 @@ def hook(t):
         sd_state['broken'] = True
 out = run(1250, imu, hook=hook)
 stat = [l for l in out.splitlines() if l.startswith('$STAT')]
-check('EMAC IMU 1.7 | último reinicio: ENCENDIDO | MPU6050: ok | compás: ok' in boot,
+check('EMAC IMU 1.75 | último reinicio: ENCENDIDO | MPU6050: ok | compás: ok' in boot,
       "mensaje de arranque con versión, causa de reinicio y sensores")
 check(len(stat) >= 4, "tramas $STAT: {} (la primera a los ~35 s, después cada 5 min)".format(len(stat)))
 f = stat[0].replace(' ', '\t', 1).split('\t') if stat else []
-check(len(f) == 20 and f[2] == '1.7' and f[3] == 'ENCENDIDO' and f[5:8] == ['1', '1', '1'],
+check(len(f) == 20 and f[2] == '1.75' and f[3] == 'ENCENDIDO' and f[5:8] == ['1', '1', '1'],
       "campos de $STAT: {}".format(f[1:]))
 check(imu.gc_max_us >= 0 and 'mem' not in out[:0], "recolección de memoria corriendo en el lazo principal")
 ht1 = os.path.join(tmp, 'HT-data-001.txt')

@@ -1,4 +1,4 @@
-# EMAC IMU 1.7
+# EMAC IMU 1.75
 # 1.6: parámetros en config.py; salidas centralizadas en emit() (USB, UART,
 #      SD, Wi-Fi) habilitables por trama.
 # 1.6: se agrega la trama $WSPC con altura y períodos espectrales (Hm0, Tp,
@@ -184,7 +184,7 @@ class AccelerometerGyro():
         if cfg.UART_ENABLE:
             self.uart_1 = create_serial_uart(baud=cfg.UART_BAUD)
             if not self.uart_mesh:   # en MESH solo salen los estadísticos
-                self.uart_1.write("EMAC IMU Sensor Ready (1.7). \n")
+                self.uart_1.write("EMAC IMU Sensor Ready (1.75). \n")
             print(self.uart_1)
         else:
             self.uart_1 = None
@@ -244,6 +244,7 @@ class AccelerometerGyro():
         self.t_sd_retry = 0
 
         self.simulate_mode = cfg.SIM_MODE
+        self.sim_a = 0.0
         self.debug_accelerometer = False
         self.debug_count = 0
 
@@ -383,7 +384,8 @@ class AccelerometerGyro():
             P = 10
             T = ticks_ms() / 1000
             A = 0.125
-            self.ai = self.ai + A * math.sin(6.283 * T * (1 / P))
+            self.sim_a = A * math.sin(6.283 * T * (1 / P))
+            self.ai = self.ai + self.sim_a
 
         # ---------------- Altura y período (sin cambios respecto de 1.4) ----
         self.ai = self.moving_average(self.mvg_avg, self.ai)
@@ -417,6 +419,10 @@ class AccelerometerGyro():
             self.cov_e += w * self.aE_hpf
 
             if ticks_diff(ticks_ms(), self.T_BOOT) > self.SPECTRAL_WARMUP_MS:
+                # SIM_MODE: la misma onda simulada entra también al espectro
+                # (Hm0, Tp, Tm01, Tm02, Te). Esperado: Hm0 ~ 8,8 m, Tp ~ 10 s.
+                if self.simulate_mode:
+                    up += self.sim_a * 9.80665
                 self.wave_dir.feed(up, aN, aE, sN, sE)
 
             if self.zero_down_cross(self.WAVE_H_CORR):

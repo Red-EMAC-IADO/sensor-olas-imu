@@ -1,4 +1,4 @@
-# EMAC IMU 1.7  -  ganancias en config.py (sección 8)
+# EMAC IMU 1.75  -  ganancias en config.py (sección 8)
 # Filtro de actitud (AHRS) tipo Mahony con giróscopo + acelerómetro + magnetómetro.
 #
 # Para qué sirve:

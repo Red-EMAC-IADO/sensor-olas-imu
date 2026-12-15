@@ -44,7 +44,7 @@ git checkout v1.4
 Copiar el contenido de `firmware/` a la raíz de la Pico (con Thonny o
 `mpremote`). El paso a paso completo, la calibración del compás y la
 verificación en banco están en
-[docs/MANUAL_USUARIO_1.7.txt](docs/MANUAL_USUARIO_1.7.txt).
+[docs/MANUAL_USUARIO_1.75.txt](docs/MANUAL_USUARIO_1.75.txt).
 
 > La calibración del compás (`compass_config.bin`, `compass_cal15.bin`) es
 > propia de cada placa y **no se sube al repositorio**. Tampoco se suben

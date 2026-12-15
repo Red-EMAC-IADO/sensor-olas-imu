@@ -1,5 +1,5 @@
 # Raspberry Pi Pico / Pico W / Pico 2 W (el Wi-Fi solo funciona en las W)
-# EMAC IMU 1.7 - Diciembre 2026
+# EMAC IMU 1.75 - Diciembre 2026
 # Board Orientation:  Magnetic Sensor Foward, Y axis UP
 #
 # Comandos por consola (USB):
@@ -10,7 +10,9 @@
 #       inclinación, aUp, aN, aE, glitches)
 #   BT  benchmark: tiempo de cada muestreo y glitches descartados
 #   Cada comando de depuración imprime un encabezado con las columnas al activarse.
-#   1.7: trama $STAT con el estado del equipo (ver MANUAL_USUARIO_1.7.txt).
+#   1.7: trama $STAT con el estado del equipo.
+#   1.75 (LoRa): UART_MODE = 'MESH' manda solo los estadísticos por la UART
+#   para un nodo LoRa Meshtastic (ver MANUAL_USUARIO_1.75.txt, sección 16).
 #   CF  muestra la configuración en uso (config.py) y el estado del Wi-Fi
 #
 # Toda la configuración está en config.py: no hace falta tocar este código.
