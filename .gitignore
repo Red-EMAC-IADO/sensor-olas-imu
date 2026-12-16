@@ -16,6 +16,8 @@ __pycache__/
 # Datos que genera el servidor
 server/equipos/
 server/datos/
+visor_lora/equipos/
+visor_lora/equipos_simulacion/
 *.log
 
 # KiCad: respaldos y caché locales

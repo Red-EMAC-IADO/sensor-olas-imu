@@ -23,6 +23,7 @@ Este repositorio junta **todo el desarrollo** del sensor: firmware, placa
 |---|---|
 | [`firmware/`](firmware) | Lo que se copia a la raíz de la Pico: `main.py`, `config.py` y `libs/` |
 | [`server/`](server) | Programa receptor de datos por Wi-Fi (UDP/TCP) para la PC o un servidor |
+| [`visor_lora/`](visor_lora) | Visor de olas por LoRa Meshtastic: recibe los mensajes de las boyas y los muestra en un mapa web |
 | [`tests/`](tests) | Simulador de oleaje y pruebas que corren en la PC con el firmware sin modificar |
 | [`hardware/`](hardware) | Proyectos KiCad de la placa (IMU v1 e IMU v2) y diagramas de pines |
 | [`docs/`](docs) | Manual de usuario del firmware y notas técnicas |

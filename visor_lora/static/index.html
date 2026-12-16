@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Olas por LoRa - EMAC</title>
+<link rel="stylesheet" href="leaflet/leaflet.css">
+<style>
+:root {
+  --surface-0: #f4f5f7; --surface-1: #ffffff; --line: #e1e3e8; --grid: #eceef2;
+  --text-primary: #191919; --text-secondary: #666666;
+  --series-1: #257de0; --series-2: #f47230;
+  --fresh: #1d4f91; --stale: #9a9a9a; --warn: #b26a00;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text-primary); background: var(--surface-0); }
+#app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
+header { display: flex; align-items: center; gap: 16px; padding: 8px 14px; background: var(--fresh); color: #fff; flex-wrap: wrap; }
+header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+header .link { font-size: 13px; opacity: .95; display: flex; align-items: center; gap: 6px; }
+header .dot { width: 9px; height: 9px; border-radius: 50%; background: #9a9a9a; display: inline-block; }
+header .dot.ok { background: #3ddc84; } header .dot.sim { background: #f2a600; } header .dot.bad { background: #ff5a5a; }
+header .stats { margin-left: auto; font-size: 12px; opacity: .85; }
+main { display: grid; grid-template-columns: 380px 1fr; min-height: 0; }
+#side { overflow-y: auto; border-right: 1px solid var(--line); background: var(--surface-1); }
+#map { min-height: 0; }
+.card { padding: 10px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.card:hover { background: #f7f9fc; }
+.card.sel { background: #eaf2fc; box-shadow: inset 3px 0 0 var(--fresh); }
+.card .top { display: flex; align-items: baseline; gap: 8px; }
+.card .id { font-weight: 700; font-size: 15px; }
+.card .age { margin-left: auto; font-size: 12px; color: var(--text-secondary); }
+.card .age.stale { color: var(--warn); font-weight: 600; }
+.vals { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 6px; }
+.vals div { text-align: center; }
+.vals b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; }
+.vals span { font-size: 11px; color: var(--text-secondary); }
+.card .sub { font-size: 11px; color: var(--text-secondary); margin-top: 4px; }
+#detail { padding: 12px 14px 20px; }
+#detail h2 { font-size: 15px; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
+#detail h2 a, #detail h2 button { margin-left: auto; font-size: 12px; font-weight: 400; }
+.chart { margin: 10px 0 4px; position: relative; }
+.chart h3 { font-size: 12px; font-weight: 600; margin: 0 0 2px; color: var(--text-secondary); }
+.legend { display: flex; gap: 12px; font-size: 12px; color: var(--text-secondary); margin-bottom: 2px; }
+.legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 4px; }
+.chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart .ax text { font-size: 10px; fill: var(--text-secondary); }
+.tip { position: absolute; pointer-events: none; background: #fff; border: 1px solid var(--line); border-radius: 6px;
+  padding: 4px 8px; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,.12); white-space: nowrap; display: none; z-index: 5; }
+table { border-collapse: collapse; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
+th, td { padding: 3px 4px; text-align: right; border-bottom: 1px solid var(--grid); }
+th:first-child, td:first-child { text-align: left; }
+.empty { padding: 20px 14px; color: var(--text-secondary); }
+.hint { font-size: 12px; color: var(--text-secondary); padding: 8px 14px; }
+button { font: inherit; border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 2px 8px; cursor: pointer; }
+/* marcadores */
+.bmk { position: relative; }
+.bmk .c { width: 34px; height: 34px; border-radius: 50%; background: var(--fresh); border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; }
+.bmk.stale .c { background: var(--stale); }
+.bmk.sel .c { box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--fresh); }
+.bmk .lbl { position: absolute; left: 38px; top: 2px; background: rgba(255,255,255,.92); border-radius: 4px;
+  padding: 1px 6px; font-size: 12px; line-height: 15px; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.bmk .lbl b { font-size: 12px; }
+.leaflet-popup-content { font-size: 13px; }
+@media (max-width: 800px) {
+  main { grid-template-columns: 1fr; grid-template-rows: 45vh 1fr; }
+  #map { order: 1; } #side { order: 2; border-right: 0; border-top: 1px solid var(--line); }
+  header .stats { display: none; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Olas por LoRa · EMAC</h1>
+    <span class="link"><span class="dot" id="ldot"></span><span id="ltxt">…</span></span>
+    <span class="stats" id="stats"></span>
+  </header>
+  <main>
+    <aside id="side">
+      <div id="list"></div>
+      <div id="detail"></div>
+    </aside>
+    <div id="map"></div>
+  </main>
+</div>
+<script src="leaflet/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
