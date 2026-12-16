@@ -2,6 +2,9 @@
 
 Cada versión tiene su etiqueta Git (`vX.Y`).
 
+## Sin publicar
+- Visor de olas por LoRa (`visor_lora/`): programa de PC que recibe por un nodo Meshtastic (USB o red) los mensajes `EMAC…` de las boyas, les asocia la posición GPS del nodo, los guarda en `equipos/<ID>/datos/LORA_AAAA-MM.txt` y los muestra en un mapa web (Leaflet + OpenStreetMap) con historial, tabla y CSV; se ve también desde el celular. Modo `--simular` para probarlo sin receptor. Prueba: `tests/test_visor_lora.py` (también en las pruebas automáticas).
+
 ## 1.75 (LoRa) · diciembre 2026
 - UART en modo MESH (`UART_MODE = 'MESH'`): solo una línea corta con los estadísticos de cada período (`MESH_ID #n H1/3 Hmax T1/3 Tp Dir`), para reenviarla por un nodo LoRa Meshtastic como respaldo. `MESH_ID` y `MESH_EVERY_N` configurables. En 1.75 viene `MESH` en `config.py` (si falta el parámetro, `FULL`).
 - Parte de la 1.7 final (la que está en la Pico): `DHPF_COEF` 0.9958 (corte ~30 s), `WAVE_HEIGHT_CORR` 1.08, `TYPE_AN_OUT` 3 y `SIM_MODE` también en el espectro.

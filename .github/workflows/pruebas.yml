@@ -32,6 +32,9 @@ jobs:
       - name: Estado ($STAT, memoria, SD, arranque sin sensores)
         run: python3 tests/test_estado.py firmware
 
+      - name: Visor de olas por LoRa (sin receptor)
+        run: python3 tests/test_visor_lora.py visor_lora
+
       - name: Altura y períodos de olas (Hm0, Tp, Tm01, Tm02, Te)
         run: python3 tests/compare_hs.py firmware | tee resultados_hs.txt
 
