@@ -72,7 +72,7 @@ function updateMap() {
   }
   if (!fitted && pts.length) {
     fitted = true;
-    if (pts.length > 1) map.fitBounds(pts, { padding: [60, 60], maxZoom: 12 });
+    if (pts.length > 1) map.fitBounds(pts, { paddingTopLeft: [40, 40], paddingBottomRight: [150, 40], maxZoom: 12 });
     else map.setView(pts[0], 11);
   }
 }
