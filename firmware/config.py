@@ -92,9 +92,13 @@ STATS_PERIOD_S = 590
 # Opciones: 0 a 100.  0 = descartar ante cualquier pérdida;  100 = nunca.
 STATS_MAX_LOST_PCT = 1.0
 
-# Límites de aceptación de cada ola (cruce por cero). Las olas fuera de rango
-# se descartan (no salen en $HT ni entran en los estadísticos).
-# Altura en metros, período en segundos.  Valores de 1.4: 0,1 / 10 / 1 / 40.
+# Límites de aceptación, en metros y segundos.  Valores de 1.4: 0,1/10/1/40.
+#  - Cada ola (cruce por cero): fuera de rango se descarta (no sale en $HT ni
+#    entra en los estadísticos).
+#  - Estadísticos del período (H1/3 y T1/3; Hm0, Tp y Tm02): si la altura o el
+#    período están fuera de rango no se consideran bien determinados y se
+#    anulan: altura, período y dirección en 0, en consola, SD, UART, Wi-Fi y
+#    salidas analógicas. Con la boya en reposo da todo 0.
 MIN_WAVE_HEIGHT_M = 0.10
 MAX_WAVE_HEIGHT_M = 10.0
 MIN_WAVE_PERIOD_S = 1.0
