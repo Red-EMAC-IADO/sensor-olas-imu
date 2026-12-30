@@ -525,6 +525,11 @@ class AccelerometerGyro():
             self.write_data_waves(st)
         self.flush_sd()
 
+    def in_range(self, h, t):
+        """Altura [m] y período [s] dentro de los límites de config.py."""
+        return (self.MIN_WAVE_HTH <= h <= self.MAX_WAVE_HTH and
+                self.MIN_WAVE_PER <= t * 1000 <= self.MAX_WAVE_PER)
+
     def write_data_waves(self, st):
         t_ms, n, hs, ts, wcn, wce, heading, lost = st
         h13sd, t13sd, h13sh, t13sh = 0, 0, 0, 0
@@ -550,6 +555,22 @@ class AccelerometerGyro():
             print("# ESTADÍSTICO DESCARTADO t={:.0f} s: {} muestras perdidas ({:.1f} %, límite {} %)".format(
                 t_ms / 1000, lost, lost_pct, self.MAX_LOST_PCT))
             return
+
+        # Los estadísticos del período tienen que cumplir los mismos límites
+        # que cada ola (MIN/MAX_WAVE_HEIGHT_M y MIN/MAX_WAVE_PERIOD_S). Si no,
+        # no están bien determinados y se anulan todos: altura, período y
+        # dirección en 0. Sin esto, en reposo salía el período de pico del
+        # ruido del sensor. Q = 1 queda como diagnóstico.
+        spec_ok = sp['Q'] != 3 and sp['Hm0'] > 0
+        if not self.in_range(h13sh, t13sh):
+            h13sd = t13sd = h13sh = t13sh = wd13 = 0
+            h10sh = t10sh = wd10 = hmax = tmax = wdmode = 0
+        if not (self.in_range(sp['Hm0'], sp['Tp']) and self.in_range(sp['Hm0'], sp['Tm02'])):
+            for k in ('Hm0', 'Tp', 'Tm01', 'Tm02', 'Te', 'Dp', 'Dm', 'spread',
+                      'r1', 'K', 'Dp_slope', 'r1_slope', 'flo'):
+                sp[k] = 0.0
+            if spec_ok:
+                sp['Q'] = 1
 
         # 1.7: sin compás las direcciones no son válidas (quedan relativas a
         # la boya): se informan como -1 y OUT2 no se actualiza.
@@ -613,7 +634,6 @@ class AccelerometerGyro():
         else:
             wdir_out = wd13
 
-        spec_ok = sp['Q'] != 3 and sp['Hm0'] > 0
         if self.TYPE_AN_OUT == 3 and spec_ok:
             hh, tt = sp['Hm0'], sp['Tp']
         elif self.TYPE_AN_OUT == 4 and spec_ok:
@@ -624,6 +644,8 @@ class AccelerometerGyro():
             hh, tt = h10sh, t10sh
         else:
             hh, tt = h13sh, t13sh
+        if not self.in_range(hh, tt):
+            hh = tt = wdir_out = 0
         self.wave_h.duty_u16(max(min(int(hh * self.METERS_TO_BIN), 65535), 0))
         self.wave_t.duty_u16(max(min(int(tt * self.SECONDS_TO_BIN), 65535), 0))
         if self.dir_valid:

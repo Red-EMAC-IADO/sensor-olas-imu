@@ -32,6 +32,9 @@ jobs:
       - name: Estado ($STAT, memoria, SD, arranque sin sensores)
         run: python3 tests/test_estado.py firmware
 
+      - name: Reposo y límites (sin olas, todo en 0)
+        run: python3 tests/test_reposo.py firmware
+
       - name: Altura y períodos de olas (Hm0, Tp, Tm01, Tm02, Te)
         run: python3 tests/compare_hs.py firmware | tee resultados_hs.txt
 

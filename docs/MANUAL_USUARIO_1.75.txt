@@ -20,6 +20,11 @@ NOVEDADES DE 1.75 (LoRa) (respecto de 1.7)
     corta (UART_MODE = 'MESH', así viene en 1.75) para un nodo LoRa
     Meshtastic que los reenvía a las embarcaciones cercanas, como respaldo
     si fallan el 4G o el satelital (secciones 11.8 y 16).
+  - Si la altura o el período de un estadístico está fuera de los límites de
+    config.py (altura 0,10 a 10 m, período 1 a 40 s), altura, período y
+    dirección se informan en 0 en todas las salidas. Con la boya en reposo
+    da todo 0 (agregado el 30/12/2026; antes salía un período de unos 13 s,
+    que era ruido del sensor).
   - Todo lo demás (medición, USB, SD, Wi-Fi, salidas analógicas) es igual
     a 1.7.
 
@@ -399,6 +404,11 @@ Las tramas salen por USB, por UART y por Wi-Fi (si está activo). Cada campo
 va separado por tabulación. Las que salen se eligen con SEND_HT, SEND_WSTS,
 SEND_WDIR, SEND_WSPC y SEND_STAT. t = segundos desde el encendido.
 -1 = no calculable.
+Si la altura o el período está fuera de MIN/MAX_WAVE_HEIGHT_M y
+MIN/MAX_WAVE_PERIOD_S (por ejemplo, menos de 10 cm), la altura, el período y
+la dirección de $WSTS, $WDIR y $WSPC valen 0. Cada método se juzga con lo suyo:
+H1/3 y T1/3 en el cruce por cero; Hm0, Tp y Tm02 en el espectro. Una dirección
+0 con altura 0 significa "sin olas", no "norte".
 
 11.1  $HT  - una línea por ola
   $HT  t  n  H  T  Dir
@@ -423,7 +433,7 @@ SEND_WDIR, SEND_WSPC y SEND_STAT. t = segundos desde el encendido.
     K         control: cerca de 1 si la boya sigue bien a la ola
     Hm0, Tp   altura [m] y período de pico [s]
     Dp_slope, r1_slope   lo mismo por otro método, solo para comparar
-    Q         calidad: 0 = bien, 1 = olas muy chicas (Hm0 < 5 cm),
+    Q         calidad: 0 = bien, 1 = sin olas medibles (fuera de rango),
               2 = dirección poco definida (r1 < 0,3), 3 = pocos datos
     nseg      cantidad de segmentos promediados (con 590 s, unos 21)
 
@@ -445,6 +455,7 @@ SEND_WDIR, SEND_WSPC y SEND_STAT. t = segundos desde el encendido.
   OUT2 (GP2)      dirección de ola (DIR_OUT_SOURCE)         ° = V x 109,09
   OUT3 (GP3)      altura (TYPE_AN_OUT)                      m = V x 3,030
   OUT4 (GP4)      período (TYPE_AN_OUT)                     s = V x 15,15
+  Con altura o período fuera de rango (menos de 10 cm), OUT2 a OUT4 dan 0.
   OUT2 a OUT4 se actualizan con cada estadístico. Las conversiones de altura
   y período valen con H_FULL_SCALE_M = 10 y T_FULL_SCALE_S = 50.
 

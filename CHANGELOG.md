@@ -4,6 +4,7 @@ Cada versión tiene su etiqueta Git (`vX.Y`).
 
 ## 1.75 (LoRa) · diciembre 2026
 - UART en modo MESH (`UART_MODE = 'MESH'`): solo una línea corta con los estadísticos de cada período (`MESH_ID #n H1/3 Hmax T1/3 Tp Dir`), para reenviarla por un nodo LoRa Meshtastic como respaldo. `MESH_ID` y `MESH_EVERY_N` configurables. En 1.75 viene `MESH` en `config.py` (si falta el parámetro, `FULL`).
+- 30/12/2026: los estadísticos del período tienen que cumplir los mismos límites que cada ola (`MIN/MAX_WAVE_HEIGHT_M`, `MIN/MAX_WAVE_PERIOD_S`). Fuera de rango, altura, período y dirección dan 0 en consola, SD, UART, Wi-Fi y salidas analógicas. Corrige que, con la boya en reposo, OUT4 marcaba un período de unos 13 s (ruido del sensor). Prueba: `tests/test_reposo.py`.
 - Parte de la 1.7 final (la que está en la Pico): `DHPF_COEF` 0.9958 (corte ~30 s), `WAVE_HEIGHT_CORR` 1.08, `TYPE_AN_OUT` 3 y `SIM_MODE` también en el espectro.
 - Pruebas: `test_config.py` verifica las dos opciones de la UART. Manual: `MANUAL_USUARIO_1.75.txt` (sección 16: conexión y configuración del Heltec Wireless Tracker).
 
